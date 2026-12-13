@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
@@ -55,9 +55,11 @@ interface SlideData {
 
 export function HeroSlideshow() {
   const { t, isRtl } = useTranslation();
+  const sectionRef = useRef<HTMLElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isHovered, setIsHovered] = useState(false);
+  const [isInView, setIsInView] = useState(false);
   const [modalImage, setModalImage] = useState<string | null>(null);
   const [imageError, setImageError] = useState<Record<string, boolean>>({});
 
@@ -198,21 +200,38 @@ export function HeroSlideshow() {
   }, [slides.length]);
 
   useEffect(() => {
-    if (!isPlaying || isHovered) return;
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          setIsInView(entry.isIntersecting);
+        }
+      },
+      { threshold: 0.15 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!isPlaying || isHovered || !isInView) return;
     const timer = setInterval(() => {
       handleNext();
     }, 6000);
     return () => clearInterval(timer);
-  }, [isPlaying, isHovered, handleNext]);
+  }, [isPlaying, isHovered, isInView, handleNext]);
 
   const hasError = imageError[activeSlide.id];
 
   return (
-    <section className="relative z-10 my-8 md:my-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section ref={sectionRef} className="relative z-10 my-8 md:my-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       {/* Section Header Title */}
       <div className="text-center mb-8">
         <Badge variant="glow" className="mb-3.5 px-3 py-1 text-xs inline-flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-orange-400 inline animate-spin" />
+          <Sparkles className="w-3.5 h-3.5 text-orange-400 inline" />
           {t("slideshow.badge", "Interactive Feature Showcase")}
         </Badge>
         <h2 className="text-2xl sm:text-4xl font-extrabold text-[var(--foreground-color)] tracking-tight">
@@ -269,7 +288,7 @@ export function HeroSlideshow() {
       >
         {/* Background Ambient Glow */}
         <div
-          className={`pointer-events-none absolute -right-20 -bottom-20 w-96 h-96 ${activeSlide.accentBg} blur-[120px] rounded-full transition-all duration-700`}
+          className={`pointer-events-none absolute -right-20 -bottom-20 w-96 h-96 ${activeSlide.accentBg} blur-[120px] rounded-full`}
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative z-10">
@@ -319,7 +338,7 @@ export function HeroSlideshow() {
               {/* Floating Badge Overlay */}
               <div className="absolute top-3 start-3 sm:top-4 sm:start-4 z-10">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-950/85 backdrop-blur-md border border-white/10 text-xs font-semibold text-slate-200 shadow-lg">
-                  <span className={`w-2 h-2 rounded-full ${activeSlide.accentBg} animate-ping`} />
+                  <span className={`w-2 h-2 rounded-full ${activeSlide.accentBg}`} />
                   {activeSlide.badge}
                 </span>
               </div>
@@ -328,7 +347,7 @@ export function HeroSlideshow() {
               {!hasError && (
                 <button
                   onClick={() => setModalImage(activeSlide.image)}
-                  className="absolute bottom-3 end-3 sm:bottom-4 sm:end-4 z-10 p-2.5 rounded-xl bg-slate-950/80 backdrop-blur-md border border-white/20 text-slate-300 hover:text-white hover:bg-slate-900 transition-all opacity-0 group-hover:opacity-100 shadow-lg cursor-pointer"
+                  className="absolute bottom-3 end-3 sm:bottom-4 sm:end-4 z-10 p-2.5 rounded-xl bg-slate-950/80 backdrop-blur-md border border-white/20 text-slate-300 hover:text-white hover:bg-slate-900 transition-opacity opacity-0 group-hover:opacity-100 shadow-lg cursor-pointer"
                   title={t("slideshow.expandImage", "Expand Preview Image")}
                 >
                   <Maximize2 className="w-4 h-4" />
@@ -379,7 +398,7 @@ export function HeroSlideshow() {
 
             {/* Slide Action Button & Controls */}
             <div className="pt-4 border-t border-[var(--border-color)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <Link href={activeSlide.href}>
+              <Link href={activeSlide.href} prefetch={false}>
                 <Button variant="glow" size="lg" className="w-full sm:w-auto gap-2 text-sm font-semibold">
                   {activeSlide.ctaText}
                   {isRtl ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
@@ -428,8 +447,9 @@ export function HeroSlideshow() {
         {/* Bottom Slide Progress Line */}
         <div className="absolute bottom-0 left-0 right-0 h-1 bg-slate-800/60">
           <div
-            className="h-full bg-gradient-to-r from-orange-500 via-amber-400 to-orange-600 transition-all duration-500"
-            style={{ width: `${((activeIndex + 1) / slides.length) * 100}%` }}
+            data-testid="slideshow-progress-bar"
+            className="h-full w-full origin-left bg-gradient-to-r from-orange-500 via-amber-400 to-orange-600 transition-transform duration-500"
+            style={{ transform: `scaleX(${(activeIndex + 1) / slides.length})` }}
           />
         </div>
       </div>

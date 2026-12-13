@@ -6,6 +6,7 @@ export function PricingCablePathway() {
   const [pathStr, setPathStr] = useState<string>('');
   const [svgDimensions, setSvgDimensions] = useState({ width: 1400, height: 4000 });
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [showParticles, setShowParticles] = useState(false);
   const animFrameRef = useRef<number | null>(null);
 
   const updateCoordinates = useCallback(() => {
@@ -80,8 +81,18 @@ export function PricingCablePathway() {
       animFrameRef.current = requestAnimationFrame(updateCoordinates);
     };
 
+    const handleScroll = () => {
+      const prefersReducedMotion =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!prefersReducedMotion) {
+        setShowParticles(true);
+      }
+      handleScrollOrResize();
+    };
+
     window.addEventListener('resize', handleScrollOrResize, { passive: true });
-    window.addEventListener('scroll', handleScrollOrResize, { passive: true });
+    window.addEventListener('scroll', handleScroll, { passive: true });
 
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined' && document.body) {
@@ -98,7 +109,7 @@ export function PricingCablePathway() {
       clearTimeout(t4);
       if (ro) ro.disconnect();
       window.removeEventListener('resize', handleScrollOrResize);
-      window.removeEventListener('scroll', handleScrollOrResize);
+      window.removeEventListener('scroll', handleScroll);
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
   }, [updateCoordinates]);
@@ -211,7 +222,7 @@ export function PricingCablePathway() {
           pathLength="100"
           strokeDasharray="100"
           strokeDashoffset={Math.max(0, 100 * (1 - scrollProgress))}
-          className="transition-all duration-75 ease-out"
+          className="transition-opacity duration-75 ease-out"
         />
 
         {/* Inner High-Intensity Amber Filament */}
@@ -224,19 +235,23 @@ export function PricingCablePathway() {
           pathLength="100"
           strokeDasharray="100"
           strokeDashoffset={Math.max(0, 100 * (1 - scrollProgress))}
-          className="transition-all duration-75 ease-out"
+          className="transition-opacity duration-75 ease-out"
         />
 
         {/* Continuous Ambient Phase Particles (🔴 L1, 🟡 L2, 🔵 L3) */}
-        <circle r="2.6" fill="#ef4444" filter="url(#nyyPricingNeonGlow)">
-          <animateMotion path={pathStr} dur="3.4s" repeatCount="indefinite" />
-        </circle>
-        <circle r="2.6" fill="#f59e0b" filter="url(#nyyPricingNeonGlow)">
-          <animateMotion path={pathStr} dur="3.9s" repeatCount="indefinite" />
-        </circle>
-        <circle r="2.6" fill="#0ea5e9" filter="url(#nyyPricingNeonGlow)">
-          <animateMotion path={pathStr} dur="3.6s" repeatCount="indefinite" />
-        </circle>
+        {showParticles && (
+          <>
+            <circle r="2.6" fill="#ef4444" filter="url(#nyyPricingNeonGlow)">
+              <animateMotion path={pathStr} dur="3.4s" repeatCount="indefinite" />
+            </circle>
+            <circle r="2.6" fill="#f59e0b" filter="url(#nyyPricingNeonGlow)">
+              <animateMotion path={pathStr} dur="3.9s" repeatCount="indefinite" />
+            </circle>
+            <circle r="2.6" fill="#0ea5e9" filter="url(#nyyPricingNeonGlow)">
+              <animateMotion path={pathStr} dur="3.6s" repeatCount="indefinite" />
+            </circle>
+          </>
+        )}
       </svg>
     </div>
   );

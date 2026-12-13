@@ -137,9 +137,12 @@ describe("LetsReplayAnalytics Component", () => {
 });
 
 describe("RootLayout font preloading & analytics placement", () => {
-  it("disables preload on rubikArabic and moves LetsReplayAnalytics out of <head>", () => {
+  it("disables preload on rubikArabic and loads Rubik as a variable font, moving LetsReplayAnalytics out of <head>", () => {
     const layoutSource = fs.readFileSync(path.resolve(__dirname, "../app/layout.tsx"), "utf8");
-    expect(layoutSource).toMatch(/rubikArabic\s*=\s*Rubik\(\{[\s\S]*?preload:\s*false/);
+    const rubikBlock = layoutSource.match(/rubikArabic\s*=\s*Rubik\(\{([\s\S]*?)\}\)/);
+    expect(rubikBlock).not.toBeNull();
+    expect(rubikBlock?.[1]).toMatch(/preload:\s*false/);
+    expect(rubikBlock?.[1]).not.toMatch(/\bweight\s*:/);
     const headMatch = layoutSource.match(/<head>([\s\S]*?)<\/head>/);
     expect(headMatch?.[1]).not.toContain("<LetsReplayAnalytics");
     expect(layoutSource).toContain("<LetsReplayAnalytics />");

@@ -2,6 +2,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { ThemeProvider, useTheme } from './ThemeContext';
 import { UserProvider, CurrentUser } from './UserContext';
 import { THEME_COOKIE_NAME, ThemeMode } from '@/lib/theme';
@@ -255,5 +256,29 @@ describe('ThemeContext', () => {
     expect(result.current.theme).toBe('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('uses initialTheme during initial render even if localStorage differs (prevents hydration mismatch)', () => {
+    mockStorage[THEME_COOKIE_NAME] = 'warm';
+
+    function ThemeProbe() {
+      const { theme, isDark } = useTheme();
+      return (
+        <span data-theme={theme} data-dark={String(isDark)}>
+          {theme}
+        </span>
+      );
+    }
+
+    const html = renderToString(
+      <UserProvider user={null}>
+        <ThemeProvider initialTheme="dark">
+          <ThemeProbe />
+        </ThemeProvider>
+      </UserProvider>
+    );
+
+    expect(html).toContain('data-theme="dark"');
+    expect(html).toContain('data-dark="true"');
   });
 });

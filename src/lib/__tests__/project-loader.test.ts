@@ -105,4 +105,32 @@ describe("getInitialProjectForUser", () => {
     expect(res?.currentMemberRole).toBe("PROJECT_MANAGER");
     expect(res?.isOwner).toBe(false);
   });
+
+  it("avoids duplicating nested apartmentTemplate and loadLibraryItem inside floor items and building loads", async () => {
+    mockDb.project.findUnique.mockResolvedValueOnce(null);
+
+    await getInitialProjectForUser({ id: "u-1", role: "USER" }, "proj-slim");
+
+    expect(mockDb.project.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "proj-slim" },
+        include: expect.objectContaining({
+          buildings: {
+            include: {
+              floorDesigns: {
+                include: {
+                  items: true,
+                },
+              },
+              buildingLoads: true,
+            },
+          },
+          apartmentTemplates: {
+            include: { rooms: true },
+          },
+          loadLibraryItems: true,
+        }),
+      })
+    );
+  });
 });

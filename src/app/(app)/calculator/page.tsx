@@ -499,7 +499,7 @@ function CalculatorContent() {
             onClick={() => {
               window.dispatchEvent(new CustomEvent('trigger-procal-calculator-tour'));
             }}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[var(--card-bg-subtle,rgba(17,24,39,0.5))] border border-[var(--border-color,#374151)] hover:border-orange-500/50 text-[var(--foreground-color,#f8fafc)] text-xs font-semibold shadow-xs hover:shadow-sm transition-all shrink-0 cursor-pointer"
+            className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[var(--card-bg-subtle,rgba(17,24,39,0.5))] border border-[var(--border-color,#374151)] hover:border-orange-500/50 text-[var(--foreground-color,#f8fafc)] text-xs font-semibold shadow-xs hover:shadow-sm transition-colors shrink-0 cursor-pointer"
             title="Interactive Load Calculator Tour"
           >
             <HelpCircle size={15} className="text-orange-500" />
@@ -522,7 +522,7 @@ function CalculatorContent() {
                   );
                   loadProject();
                 }}
-                className={`group flex items-center gap-2 px-4 py-2 rounded-lg text-white text-xs font-semibold transition-all duration-200 shadow-sm text-white-force cursor-pointer ${
+                className={`group flex items-center gap-2 px-4 py-2 rounded-lg text-white text-xs font-semibold transition-colors duration-200 shadow-sm text-white-force cursor-pointer ${
                   needsRecalculation
                     ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/25 animate-pulse'
                     : 'bg-blue-600 hover:bg-blue-500 shadow-blue-600/20'
@@ -555,7 +555,7 @@ function CalculatorContent() {
                     alert('Network error during rebalance');
                   }
                 }}
-                className="group flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-sm shadow-teal-600/20 transition-all text-white-force cursor-pointer"
+                className="group flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-sm shadow-teal-600/20 transition-colors text-white-force cursor-pointer"
               >
                 <ArrowUpDown
                   size={14}
@@ -577,7 +577,7 @@ function CalculatorContent() {
           <button
             key={b.id}
             onClick={() => setSelectedBuilding(b.id)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               selectedBuilding === b.id
                 ? 'bg-orange-600 text-white shadow-sm shadow-orange-600/20 text-white-force'
                 : 'bg-[var(--card-bg-subtle,rgba(17,24,39,0.5))] text-[var(--foreground-color,#9ca3af)] hover:text-orange-600 dark:hover:text-orange-400 hover:bg-[var(--card-bg,#0b0f19)] border border-[var(--border-color,#1f2937)]'
@@ -624,7 +624,7 @@ function CalculatorContent() {
             helper: 'Number of floor designs for the selected building. Each floor holds apartments and service loads.'
           },
         ].map(({ label, value, sub, color, accent, helper }) => (
-          <div key={label} className={`rounded-xl border border-[var(--border-color,#1f2937)] bg-[var(--card-bg,#0b0f19)] p-4 shadow-xs hover:shadow-md transition-all ${accent}`}>
+          <div key={label} className={`rounded-xl border border-[var(--border-color,#1f2937)] bg-[var(--card-bg,#0b0f19)] p-4 shadow-xs hover:shadow-md transition-colors ${accent}`}>
             <div className="flex items-center justify-between">
               <p className="text-[11px] font-semibold text-[var(--table-header-color,#64748b)] uppercase tracking-wider flex items-center gap-1.5">
                 {label}
@@ -668,7 +668,7 @@ function CalculatorContent() {
             { label: t('calculator.unbalance', 'Unbalance'), value: `${buildingBalance.unbalancePct.toFixed(1)}%`, sub: `${t('calculator.limit', 'limit')} ${buildingBalance.unbalanceLimitPct}%`, color: 'text-[var(--foreground-color,#f8fafc)]' },
             { label: t('calculator.totalKw', 'Total Power'), value: `${buildingBalance.totalKw.toFixed(1)} kW`, sub: `max ${buildingBalance.maxPhaseCurrent.toFixed(0)} A`, color: 'text-sky-600 dark:text-sky-400' },
           ].map(({ label, value, sub, color }) => (
-            <div key={label} className="rounded-xl border border-[var(--border-color-subtle,var(--border-color,#1f2937))] bg-[var(--card-bg-subtle,rgba(17,24,39,0.5))] p-3.5 transition-all hover:border-orange-500/40 shadow-xs">
+            <div key={label} className="rounded-xl border border-[var(--border-color-subtle,var(--border-color,#1f2937))] bg-[var(--card-bg-subtle,rgba(17,24,39,0.5))] p-3.5 transition-colors hover:border-orange-500/40 shadow-xs">
               <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--table-header-color,#64748b)]">{label}</p>
               <p className={`text-base font-bold font-mono mt-1 ${color}`}>{value}</p>
               <p className="text-[11px] font-mono text-[var(--table-header-color,#64748b)] mt-0.5 font-medium">{sub}</p>
@@ -681,7 +681,7 @@ function CalculatorContent() {
       {bldg.buildingLoads && bldg.buildingLoads.length > 0 && (
         <div
           data-tour="calc-building-loads"
-          className={`rounded-xl border border-[var(--border-color,#1f2937)] hover:border-orange-500/50 bg-[var(--card-bg,#0b0f19)] min-w-0 shadow-xs overflow-hidden transition-all ${
+          className={`rounded-xl border border-[var(--border-color,#1f2937)] hover:border-orange-500/50 bg-[var(--card-bg,#0b0f19)] min-w-0 shadow-xs overflow-hidden transition-colors ${
             expandedBuildingLoads ? '' : 'hover:bg-[var(--card-bg-subtle)] cursor-pointer'
           }`}
         >
@@ -748,7 +748,7 @@ function CalculatorContent() {
           return (
             <div
               key={fd.id}
-              className={`rounded-xl border border-[var(--border-color,#1f2937)] hover:border-orange-500/50 bg-[var(--card-bg,#0b0f19)] min-w-0 shadow-xs overflow-hidden transition-all ${
+              className={`rounded-xl border border-[var(--border-color,#1f2937)] hover:border-orange-500/50 bg-[var(--card-bg,#0b0f19)] min-w-0 shadow-xs overflow-hidden transition-colors ${
                 expanded ? '' : 'hover:bg-[var(--card-bg-subtle)] cursor-pointer'
               }`}
             >
@@ -842,7 +842,7 @@ function CalculatorContent() {
                                   <div className="flex items-center justify-center gap-1">
                                     <button
                                       onClick={() => handleUpdateAssignedPhase(item.id, null)}
-                                      className={`px-2 py-0.5 text-[10px] rounded-md font-mono font-semibold transition-all cursor-pointer ${
+                                      className={`px-2 py-0.5 text-[10px] rounded-md font-mono font-semibold transition-colors cursor-pointer ${
                                         item.assignedPhase === null
                                           ? 'bg-amber-600 text-white shadow-xs text-white-force'
                                           : 'bg-[var(--card-bg,#0b0f19)] border border-[var(--border-color,#1f2937)] text-[var(--table-header-color,#9ca3af)] hover:text-[var(--foreground-color,#f8fafc)]'
@@ -856,7 +856,7 @@ function CalculatorContent() {
                                         <button
                                           key={p}
                                           onClick={() => handleUpdateAssignedPhase(item.id, p)}
-                                          className={`px-2 py-0.5 text-[10px] rounded-md font-mono font-semibold transition-all cursor-pointer ${
+                                          className={`px-2 py-0.5 text-[10px] rounded-md font-mono font-semibold transition-colors cursor-pointer ${
                                             isAutoSelected
                                               ? 'bg-amber-600 text-white shadow-xs text-white-force'
                                               : isManualSelected
@@ -993,7 +993,7 @@ function CalculatorContent() {
                                     type="button"
                                     disabled={isSeedingDefaults || isReadOnly}
                                     onClick={handleSeedDefaults}
-                                    className="px-3.5 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-50 text-white font-semibold text-xs whitespace-nowrap shadow-sm text-white-force transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                                    className="px-3.5 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-50 text-white font-semibold text-xs whitespace-nowrap shadow-sm text-white-force transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
                                   >
                                     {isSeedingDefaults ? (
                                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -1131,13 +1131,13 @@ function CalculatorContent() {
                         <div className="flex items-center gap-2 shrink-0 pb-0.5">
                           <button
                             onClick={() => handleAddItem(fd.id)}
-                            className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold shadow-xs shadow-orange-600/20 transition-all text-white-force cursor-pointer"
+                            className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold shadow-xs shadow-orange-600/20 transition-colors text-white-force cursor-pointer"
                           >
                             {t('common.add', 'Add')}
                           </button>
                           <button
                             onClick={() => setShowAddItem(null)}
-                            className="px-3.5 py-2 rounded-lg bg-[var(--card-bg-subtle,rgba(17,24,39,0.5))] hover:bg-[var(--card-bg,#0b0f19)] border border-[var(--border-color,#1f2937)] text-[var(--foreground-color,#f8fafc)] text-xs font-semibold transition-all cursor-pointer"
+                            className="px-3.5 py-2 rounded-lg bg-[var(--card-bg-subtle,rgba(17,24,39,0.5))] hover:bg-[var(--card-bg,#0b0f19)] border border-[var(--border-color,#1f2937)] text-[var(--foreground-color,#f8fafc)] text-xs font-semibold transition-colors cursor-pointer"
                           >
                             {t('common.cancel', 'Cancel')}
                           </button>
@@ -1184,7 +1184,7 @@ function CalculatorContent() {
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <button
                         onClick={() => setShowAddItem(fd.id)}
-                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold shadow-xs shadow-orange-600/25 transition-all text-white-force cursor-pointer"
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold shadow-xs shadow-orange-600/25 transition-colors text-white-force cursor-pointer"
                       >
                         <Plus size={13} className="text-white text-white-force" />
                         {t('calculator.addItem', 'Add Item')}
@@ -1192,7 +1192,7 @@ function CalculatorContent() {
                       {fd.items.some(i => i.type === 'APARTMENT') && (
                         <button
                           onClick={() => handleRecalculate(fd.id)}
-                          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--card-bg,#0b0f19)] hover:bg-[var(--card-bg-subtle)] border border-[var(--border-color,#1f2937)] hover:border-blue-500/50 text-xs text-[var(--foreground-color,#f8fafc)] font-medium shadow-xs transition-all cursor-pointer"
+                          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--card-bg,#0b0f19)] hover:bg-[var(--card-bg-subtle)] border border-[var(--border-color,#1f2937)] hover:border-blue-500/50 text-xs text-[var(--foreground-color,#f8fafc)] font-medium shadow-xs transition-colors cursor-pointer"
                         >
                           <RefreshCw size={12} className="text-blue-500" />
                           {t('calculator.recalculate', 'Recalculate')}
@@ -1201,7 +1201,7 @@ function CalculatorContent() {
                       {fd.items.length > 0 && (
                         <button
                           onClick={() => handleRebalanceFloor(fd.id)}
-                          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--card-bg,#0b0f19)] hover:bg-[var(--card-bg-subtle)] border border-[var(--border-color,#1f2937)] hover:border-teal-500/50 text-xs text-[var(--foreground-color,#f8fafc)] font-medium shadow-xs transition-all cursor-pointer"
+                          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--card-bg,#0b0f19)] hover:bg-[var(--card-bg-subtle)] border border-[var(--border-color,#1f2937)] hover:border-teal-500/50 text-xs text-[var(--foreground-color,#f8fafc)] font-medium shadow-xs transition-colors cursor-pointer"
                         >
                           <ArrowUpDown size={12} className="text-teal-500" />
                           {t('calculator.rebalance', 'Re-balance')}
@@ -1213,7 +1213,7 @@ function CalculatorContent() {
                             setCopySourceFloor(fd.id);
                             setCopyTargetFloors([]);
                           }}
-                          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--card-bg,#0b0f19)] hover:bg-[var(--card-bg-subtle)] border border-[var(--border-color,#1f2937)] hover:border-sky-500/50 text-xs text-[var(--foreground-color,#f8fafc)] font-medium shadow-xs transition-all cursor-pointer"
+                          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--card-bg,#0b0f19)] hover:bg-[var(--card-bg-subtle)] border border-[var(--border-color,#1f2937)] hover:border-sky-500/50 text-xs text-[var(--foreground-color,#f8fafc)] font-medium shadow-xs transition-colors cursor-pointer"
                         >
                           <Copy size={12} className="text-sky-500" />
                           {t('calculator.copyToFloors', 'Copy to Floors')}
@@ -1267,7 +1267,7 @@ function CalculatorContent() {
                             return (
                               <label
                                 key={other.id}
-                                className={`inline-flex items-center gap-1.5 m-1 px-4 py-1.5 rounded-full border text-xs font-semibold cursor-pointer transition-all select-none ${
+                                className={`inline-flex items-center gap-1.5 m-1 px-4 py-1.5 rounded-full border text-xs font-semibold cursor-pointer transition-colors select-none ${
                                   checked
                                     ? `${c.checkedBg} ${c.text}`
                                     : `${c.bg} ${c.border} ${c.text} opacity-60 hover:opacity-100`

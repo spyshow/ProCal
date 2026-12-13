@@ -433,7 +433,7 @@ export default function Sidebar() {
           {!isCollapsed && (
             <div className="flex items-center justify-between px-2.5 pb-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-orange-500/90 dark:text-orange-400/90 flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
                 {t('workflow.pipeline', 'Engineering Workflow')}
               </p>
               <span className="text-xs font-mono text-[var(--table-header-color,#9ca3af)]">

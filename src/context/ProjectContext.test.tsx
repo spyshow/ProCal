@@ -3,6 +3,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ProjectProvider, useProject } from "./ProjectContext";
+import { hydrateProjectRelations } from "@/lib/project-relations";
 import type { Project } from "@/types";
 
 function makeProject(id: string, name: string): Project {
@@ -134,5 +135,129 @@ describe("ProjectContext SSR hydration & cookie sync", () => {
 
     expect(document.cookie).toContain("procal_selected_project_id=proj-2");
     expect(fetchMock).toHaveBeenCalledWith("/api/projects/proj-2");
+  });
+
+  it("re-links slim initialProject floor items and building loads from top-level apartmentTemplates and loadLibraryItems", () => {
+    const templateObj = {
+      id: "tpl-1",
+      name: "Type A",
+      phases: 1,
+      rooms: [{ id: "r-1", type: "LIVING_ROOM", name: "Living", area: 25, hasAc: true, acBtu: 18000, loadDensity: 20, connectedLoad: 2500 }],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    const libraryObj = {
+      id: "lib-1",
+      name: "Lift 15kW",
+      category: "Elevator",
+      power: 15,
+      voltage: 400,
+      phase: 3,
+      powerFactor: 0.85,
+      demandFactor: 1,
+      quantity: 1,
+      runningCurrent: 25.5,
+      projectId: "proj-slim",
+    };
+    const inlineLibraryObj = { ...libraryObj, id: "lib-inline", name: "Inline Chiller" };
+
+    const slimProject = {
+      ...makeProject("proj-slim", "Slim Tower"),
+      apartmentTemplates: [templateObj],
+      loadLibraryItems: [libraryObj],
+      buildings: [
+        {
+          id: "b-1",
+          name: "Tower 1",
+          floors: 1,
+          serviceFloors: 0,
+          apartmentsPerFloor: 1,
+          supplyVoltage: "400",
+          earthingSystem: "TN-S",
+          lightningProtection: false,
+          floorDesigns: [
+            {
+              id: "fd-1",
+              floorNumber: 1,
+              hasFloorSubPanels: false,
+              items: [
+                {
+                  id: "fi-1",
+                  name: "Apt 101",
+                  type: "APARTMENT",
+                  apartmentTemplateId: "tpl-1",
+                  loadLibraryItemId: null,
+                  calculatedConnectedLoad: 2.5,
+                  calculatedMaxDemand: 1.5,
+                  calculatedCurrent: 6.5,
+                  breakerSize: "16A",
+                  cableSize: "2.5 mm²",
+                  voltageDrop: 1.2,
+                },
+                {
+                  id: "fi-2",
+                  name: "Floor Lift",
+                  type: "LOAD_LIBRARY",
+                  apartmentTemplateId: null,
+                  loadLibraryItemId: "lib-1",
+                  calculatedConnectedLoad: 15,
+                  calculatedMaxDemand: 15,
+                  calculatedCurrent: 25.5,
+                  breakerSize: "32A",
+                  cableSize: "6 mm²",
+                  voltageDrop: 1.5,
+                },
+              ],
+            },
+          ],
+          buildingLoads: [
+            {
+              id: "bl-1",
+              buildingId: "b-1",
+              loadLibraryItemId: "lib-1",
+              loadLibraryItem: null,
+              quantity: 1,
+            },
+            {
+              id: "bl-2",
+              buildingId: "b-1",
+              loadLibraryItemId: "lib-inline",
+              loadLibraryItem: inlineLibraryObj,
+              quantity: 1,
+            },
+          ],
+        },
+      ],
+    } as unknown as Project;
+
+    // Null-safe helper check
+    expect(hydrateProjectRelations(null)).toBeNull();
+
+    function RelationProbe() {
+      const { selectedProject } = useProject();
+      const b = selectedProject?.buildings?.[0];
+      return (
+        <div>
+          <span data-testid="fi1-tpl">{b?.floorDesigns?.[0]?.items?.[0]?.apartmentTemplate?.name ?? "none"}</span>
+          <span data-testid="fi1-rooms">{String(b?.floorDesigns?.[0]?.items?.[0]?.apartmentTemplate?.rooms?.length ?? 0)}</span>
+          <span data-testid="fi2-lib">{b?.floorDesigns?.[0]?.items?.[1]?.loadLibraryItem?.name ?? "none"}</span>
+          <span data-testid="bl1-lib">{b?.buildingLoads?.[0]?.loadLibraryItem?.name ?? "none"}</span>
+          <span data-testid="bl2-lib">{b?.buildingLoads?.[1]?.loadLibraryItem?.name ?? "none"}</span>
+        </div>
+      );
+    }
+
+    render(
+      <ProjectProvider initialProject={slimProject}>
+        <RelationProbe />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByTestId("fi1-tpl").textContent).toBe("Type A");
+    expect(screen.getByTestId("fi1-rooms").textContent).toBe("1");
+    expect(screen.getByTestId("fi2-lib").textContent).toBe("Lift 15kW");
+    expect(screen.getByTestId("bl1-lib").textContent).toBe("Lift 15kW");
+    expect(screen.getByTestId("bl2-lib").textContent).toBe("Inline Chiller");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

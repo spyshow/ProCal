@@ -32,24 +32,18 @@ describe("LetsReplayAnalytics Component", () => {
     expect(html).toBe("");
   });
 
-  it("defers tracker script injection until after page load and idle callback/timeout", () => {
+  it("does NOT inject tracker script without real user interaction even after idle/timers", () => {
     delete process.env.NEXT_PUBLIC_LETSREPLAY_SITE_ID;
     render(<LetsReplayAnalytics />);
 
-    // Not injected synchronously on mount
-    expect(document.querySelector('script[src="https://letsreplay.co/tracker.js"]')).toBeNull();
-
     act(() => {
-      vi.advanceTimersByTime(2500);
+      vi.advanceTimersByTime(15000);
     });
 
-    const script = document.querySelector('script[src="https://letsreplay.co/tracker.js"]') as HTMLScriptElement | null;
-    expect(script).not.toBeNull();
-    expect(script?.async).toBe(true);
-    expect(script?.dataset.siteId).toBe("efe6746d9ec74f9e90f31b94bb6540c3");
+    expect(document.querySelector('script[src="https://letsreplay.co/tracker.js"]')).toBeNull();
   });
 
-  it("uses requestIdleCallback when available and custom site ID when provided", () => {
+  it("injects tracker script only after a real user interaction and uses requestIdleCallback when available", () => {
     process.env.NEXT_PUBLIC_LETSREPLAY_SITE_ID = "custom-site-12345";
     let idleCb: (() => void) | null = null;
     const requestIdleCallback = vi.fn((cb: () => void) => {
@@ -61,6 +55,13 @@ describe("LetsReplayAnalytics Component", () => {
     vi.stubGlobal("cancelIdleCallback", cancelIdleCallback);
 
     render(<LetsReplayAnalytics />);
+    expect(requestIdleCallback).not.toHaveBeenCalled();
+    expect(document.querySelector('script[src="https://letsreplay.co/tracker.js"]')).toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new Event("pointerdown"));
+    });
+
     expect(requestIdleCallback).toHaveBeenCalledTimes(1);
     expect(document.querySelector('script[src="https://letsreplay.co/tracker.js"]')).toBeNull();
 
@@ -70,7 +71,41 @@ describe("LetsReplayAnalytics Component", () => {
 
     const script = document.querySelector('script[src="https://letsreplay.co/tracker.js"]') as HTMLScriptElement | null;
     expect(script).not.toBeNull();
+    expect(script?.async).toBe(true);
     expect(script?.dataset.siteId).toBe("custom-site-12345");
+  });
+
+  it("injects via setTimeout(0) fallback on keyboard/scroll interaction when requestIdleCallback is unavailable", () => {
+    delete process.env.NEXT_PUBLIC_LETSREPLAY_SITE_ID;
+    render(<LetsReplayAnalytics />);
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+      vi.advanceTimersByTime(10);
+    });
+
+    const script = document.querySelector('script[src="https://letsreplay.co/tracker.js"]') as HTMLScriptElement | null;
+    expect(script).not.toBeNull();
+    expect(script?.dataset.siteId).toBe("efe6746d9ec74f9e90f31b94bb6540c3");
+  });
+
+  it("removes interaction listeners after first trigger and cleans up on unmount", () => {
+    delete process.env.NEXT_PUBLIC_LETSREPLAY_SITE_ID;
+    const addSpy = vi.spyOn(window, "addEventListener");
+    const removeSpy = vi.spyOn(window, "removeEventListener");
+
+    const { unmount } = render(<LetsReplayAnalytics />);
+    expect(addSpy).toHaveBeenCalledWith("pointerdown", expect.any(Function), { once: true, passive: true });
+    expect(addSpy).toHaveBeenCalledWith("keydown", expect.any(Function), { once: true, passive: true });
+    expect(addSpy).toHaveBeenCalledWith("scroll", expect.any(Function), { once: true, passive: true });
+    expect(addSpy).toHaveBeenCalledWith("touchstart", expect.any(Function), { once: true, passive: true });
+
+    unmount();
+    expect(removeSpy).toHaveBeenCalledWith("pointerdown", expect.any(Function));
+    expect(removeSpy).toHaveBeenCalledWith("keydown", expect.any(Function));
+    expect(removeSpy).toHaveBeenCalledWith("scroll", expect.any(Function));
+    expect(removeSpy).toHaveBeenCalledWith("touchstart", expect.any(Function));
+    expect(document.querySelector('script[src="https://letsreplay.co/tracker.js"]')).toBeNull();
   });
 
   it("injects nothing when NEXT_PUBLIC_LETSREPLAY_SITE_ID is explicitly empty (e.g. in dev)", () => {
@@ -78,6 +113,7 @@ describe("LetsReplayAnalytics Component", () => {
     render(<LetsReplayAnalytics />);
 
     act(() => {
+      window.dispatchEvent(new Event("pointerdown"));
       vi.advanceTimersByTime(5000);
     });
 
@@ -92,6 +128,7 @@ describe("LetsReplayAnalytics Component", () => {
 
     render(<LetsReplayAnalytics />);
     act(() => {
+      window.dispatchEvent(new Event("pointerdown"));
       vi.advanceTimersByTime(5000);
     });
 

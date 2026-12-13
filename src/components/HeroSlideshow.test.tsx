@@ -164,4 +164,38 @@ describe("HeroSlideshow performance & composited animations", () => {
     expect(ctaLink).not.toBeNull();
     expect(ctaLink?.getAttribute("data-prefetch")).toBe("false");
   });
+
+  it("gives every button an accessible name and switches slides via Previous/Next controls", () => {
+    const { container } = render(<HeroSlideshow />);
+
+    const buttons = Array.from(container.querySelectorAll("button"));
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const btn of buttons) {
+      const accessibleName = (
+        btn.getAttribute("aria-label") ||
+        btn.getAttribute("title") ||
+        btn.textContent ||
+        ""
+      ).trim();
+      expect(accessibleName.length).toBeGreaterThan(0);
+    }
+
+    const prevButton = screen.getByRole("button", { name: /Previous slide/i });
+    const pauseButton = screen.getByRole("button", { name: /Pause Slideshow/i });
+    const nextButton = screen.getByRole("button", { name: /Next slide/i });
+
+    expect(prevButton).toBeInTheDocument();
+    expect(pauseButton).toBeInTheDocument();
+    expect(nextButton).toBeInTheDocument();
+
+    fireEvent.click(nextButton);
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toBe(
+      "Cable Schedule & Voltage Drop Sizing"
+    );
+
+    fireEvent.click(prevButton);
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toBe(
+      "Building Load & Phase Balancing"
+    );
+  });
 });

@@ -413,6 +413,8 @@ export function HeroSlideshow() {
                     size="icon"
                     onClick={isRtl ? handleNext : handlePrev}
                     className="w-8 h-8 rounded-lg hover:bg-[var(--card-bg-subtle)] hover:text-[var(--foreground-color)]"
+                    aria-label={isRtl ? t("slideshow.next", "Next slide") : t("slideshow.prev", "Previous slide")}
+                    title={isRtl ? t("slideshow.next", "Next slide") : t("slideshow.prev", "Previous slide")}
                   >
                     {isRtl ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
                   </Button>
@@ -421,6 +423,7 @@ export function HeroSlideshow() {
                     size="icon"
                     onClick={() => setIsPlaying(!isPlaying)}
                     className="w-8 h-8 rounded-lg hover:bg-[var(--card-bg-subtle)] hover:text-[var(--foreground-color)]"
+                    aria-label={isPlaying ? t("slideshow.pause", "Pause Slideshow") : t("slideshow.play", "Play Slideshow")}
                     title={isPlaying ? t("slideshow.pause", "Pause Slideshow") : t("slideshow.play", "Play Slideshow")}
                   >
                     {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -430,6 +433,8 @@ export function HeroSlideshow() {
                     size="icon"
                     onClick={isRtl ? handlePrev : handleNext}
                     className="w-8 h-8 rounded-lg hover:bg-[var(--card-bg-subtle)] hover:text-[var(--foreground-color)]"
+                    aria-label={isRtl ? t("slideshow.prev", "Previous slide") : t("slideshow.next", "Next slide")}
+                    title={isRtl ? t("slideshow.prev", "Previous slide") : t("slideshow.next", "Next slide")}
                   >
                     {isRtl ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                   </Button>

@@ -176,4 +176,25 @@ describe('ThemeSelector Component', () => {
     expect(select).toBeInTheDocument();
     expect(select).toHaveClass('opacity-0');
   });
+
+  it('includes the visible theme label in dropdown button aria-label (WCAG 2.5.3)', async () => {
+    render(
+      <UserProvider user={null}>
+        <ThemeProvider initialTheme="dark">
+          <ThemeSelector variant="dropdown" />
+        </ThemeProvider>
+      </UserProvider>
+    );
+
+    const trigger = screen.getByRole('button', { name: /appearance & theme/i });
+    expect(trigger.getAttribute('aria-label')).toContain('Appearance & Theme');
+    expect(trigger.getAttribute('aria-label')).toContain('Dark');
+
+    fireEvent.click(trigger);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('option', { name: /cad blueprint/i }));
+    });
+
+    expect(trigger.getAttribute('aria-label')).toContain('Light');
+  });
 });

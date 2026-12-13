@@ -8,6 +8,7 @@ export function IsometricBuilding() {
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
       >
         <defs>
           {/* Isometric Gradients */}
@@ -121,7 +122,6 @@ export function IsometricBuilding() {
                 const wx = 895 + w * 35;
                 const wy = 625 + w * 17.5;
                 const isGlow = (floor + w) % 3 === 0;
-                const dur = `${2.4 + (w % 3) * 0.6 + (floor % 2) * 0.4}s`;
                 return (
                   <path
                     key={`w-left-${floor}-${w}`}
@@ -130,16 +130,7 @@ export function IsometricBuilding() {
                     stroke={isGlow ? '#f97316' : '#1e293b'}
                     strokeWidth="0.8"
                     opacity={isGlow ? 0.9 : 0.6}
-                  >
-                    {isGlow && (
-                      <animate
-                        attributeName="opacity"
-                        values="0.9;0.35;0.9"
-                        dur={dur}
-                        repeatCount="indefinite"
-                      />
-                    )}
-                  </path>
+                  />
                 );
               })}
 
@@ -148,7 +139,6 @@ export function IsometricBuilding() {
                 const wx = 1075 + w * 35;
                 const wy = 672 - w * 17.5;
                 const isGlow = (floor + w + 1) % 2 === 0;
-                const dur = `${2.8 + (w % 2) * 0.7 + (floor % 3) * 0.3}s`;
                 return (
                   <path
                     key={`w-right-${floor}-${w}`}
@@ -157,16 +147,7 @@ export function IsometricBuilding() {
                     stroke={isGlow ? '#38bdf8' : '#1e293b'}
                     strokeWidth="0.8"
                     opacity={isGlow ? 0.85 : 0.6}
-                  >
-                    {isGlow && (
-                      <animate
-                        attributeName="opacity"
-                        values="0.85;0.3;0.85"
-                        dur={dur}
-                        repeatCount="indefinite"
-                      />
-                    )}
-                  </path>
+                  />
                 );
               })}
 
@@ -222,20 +203,7 @@ export function IsometricBuilding() {
                     stroke="#f59e0b"
                     strokeWidth="1"
                     opacity="0.6"
-                  >
-                    <animate
-                      attributeName="r"
-                      values="4;12;4"
-                      dur="2s"
-                      repeatCount="indefinite"
-                    />
-                    <animate
-                      attributeName="opacity"
-                      values="0.9;0.1;0.9"
-                      dur="2s"
-                      repeatCount="indefinite"
-                    />
-                  </circle>
+                  />
                 </g>
               )}
             </g>

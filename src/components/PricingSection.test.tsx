@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { PricingSection } from './PricingSection';
@@ -51,5 +53,37 @@ describe('PricingSection — Feasab-style Credit Packs', () => {
     expect(
       screen.getByText(/Every credit pack is a one-off purchase with zero recurring billing/i)
     ).toBeTruthy();
+  });
+
+  it('gives Buy the pack links distinct accessible names containing the pack context', () => {
+    const { container } = render(<PricingSection />);
+
+    const billingLinks = Array.from(container.querySelectorAll('a[href^="/billing?credits="]'));
+    const pack3CardLink = billingLinks.find((a) => a.getAttribute('href') === '/billing?credits=3');
+    const pack10CardLink = billingLinks.find((a) => a.getAttribute('href') === '/billing?credits=10');
+
+    expect(pack3CardLink).toBeTruthy();
+    expect(pack10CardLink).toBeTruthy();
+
+    const name3 = (pack3CardLink?.textContent || '').trim();
+    const name10 = (pack10CardLink?.textContent || '').trim();
+
+    expect(name3).toContain('Buy the pack');
+    expect(name3).toContain('3 Projects');
+    expect(name10).toContain('Buy the pack');
+    expect(name10).toContain('10 Projects');
+    expect(name3).not.toBe(name10);
+  });
+
+  it('removes continuous idle pulse/ping animations and transition-all from PricingSection', () => {
+    const { container } = render(<PricingSection />);
+
+    expect(container.querySelectorAll('.animate-pulse, .animate-ping').length).toBe(0);
+    expect(container.querySelectorAll(':not(button).transition-all').length).toBe(0);
+
+    const source = fs.readFileSync(path.resolve(__dirname, 'PricingSection.tsx'), 'utf8');
+    expect(source).not.toContain('animate-pulse');
+    expect(source).not.toContain('animate-ping');
+    expect(source).not.toContain('transition-all');
   });
 });

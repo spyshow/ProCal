@@ -3,6 +3,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import type { Project } from "@/types";
+import { SELECTED_PROJECT_STORAGE_KEY, setSelectedProjectCookie } from "@/lib/project-selection";
 
 export type PreferredManufacturer = "ABB" | "SCHNEIDER" | "EATON" | "SIEMENS" | "LEGRAND" | "ISKRA" | "MIXED";
 
@@ -30,23 +31,47 @@ interface ProjectContextType {
 
 const ProjectContext = createContext<ProjectContextType | undefined>(undefined);
 
-export function ProjectProvider({ children }: { children: React.ReactNode }) {
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [selectedProject, setSelectedProject] = useState<Project | null>(null);
-  const [preferredManufacturer, setPreferredManufacturer] = useState<PreferredManufacturer>("MIXED");
+export function ProjectProvider({
+  children,
+  initialProject = null,
+}: {
+  children: React.ReactNode;
+  initialProject?: Project | null;
+}) {
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(initialProject?.id ?? null);
+  const [selectedProject, setSelectedProject] = useState<Project | null>(initialProject ?? null);
+  const [preferredManufacturer, setPreferredManufacturer] = useState<PreferredManufacturer>(
+    (initialProject?.preferredManufacturer as PreferredManufacturer) || "MIXED"
+  );
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(false);
   const [loading, setLoading] = useState(false);
+  const hydratedProjectIdRef = useRef<string | null>(initialProject?.id ?? null);
 
-  // Load initial selection from localStorage
+  // Load initial selection from localStorage and sync cookie
   useEffect(() => {
-    const savedProjId = localStorage.getItem("selected_project_id");
+    const savedProjId = localStorage.getItem(SELECTED_PROJECT_STORAGE_KEY);
     const savedMfg = localStorage.getItem("preferred_manufacturer") as PreferredManufacturer;
     const savedOnboarding = localStorage.getItem("has_completed_onboarding");
 
-    if (savedProjId) setSelectedProjectId(savedProjId);
+    if (initialProject) {
+      if (!savedProjId) {
+        localStorage.setItem(SELECTED_PROJECT_STORAGE_KEY, initialProject.id);
+        setSelectedProjectCookie(initialProject.id);
+      } else if (savedProjId !== initialProject.id) {
+        hydratedProjectIdRef.current = null;
+        setSelectedProjectId(savedProjId);
+        setSelectedProjectCookie(savedProjId);
+      } else {
+        setSelectedProjectCookie(initialProject.id);
+      }
+    } else if (savedProjId) {
+      setSelectedProjectId(savedProjId);
+      setSelectedProjectCookie(savedProjId);
+    }
+
     if (savedMfg) setPreferredManufacturer(savedMfg);
     if (savedOnboarding === "true") setHasCompletedOnboarding(true);
-  }, []);
+  }, [initialProject]);
 
   // Track latest selected project id to prevent stale fetch race conditions
   const selectedProjectIdRef = useRef<string | null>(selectedProjectId);
@@ -104,6 +129,10 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (selectedProjectId) {
+      if (hydratedProjectIdRef.current === selectedProjectId) {
+        hydratedProjectIdRef.current = null;
+        return;
+      }
       fetchProjectDetails(selectedProjectId);
     } else {
       setSelectedProject(null);
@@ -111,13 +140,15 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   }, [selectedProjectId, fetchProjectDetails]);
 
   const selectProject = useCallback((id: string | null) => {
+    hydratedProjectIdRef.current = null;
     setSelectedProjectId(id);
     selectedProjectIdRef.current = id;
     if (id) {
-      localStorage.setItem("selected_project_id", id);
+      localStorage.setItem(SELECTED_PROJECT_STORAGE_KEY, id);
     } else {
-      localStorage.removeItem("selected_project_id");
+      localStorage.removeItem(SELECTED_PROJECT_STORAGE_KEY);
     }
+    setSelectedProjectCookie(id);
   }, []);
 
   const setManufacturer = useCallback((mfg: PreferredManufacturer) => {

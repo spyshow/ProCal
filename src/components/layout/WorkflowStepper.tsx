@@ -160,6 +160,7 @@ export default function WorkflowStepper({ currentStep, className }: WorkflowStep
             <div key={step.id} className="flex items-center gap-2 shrink-0">
               <Link
                 href={isRestricted ? '#' : step.href}
+                prefetch={false}
                 onClick={(e) => {
                   if (isRestricted) {
                     e.preventDefault();
@@ -169,7 +170,7 @@ export default function WorkflowStepper({ currentStep, className }: WorkflowStep
                 aria-disabled={isRestricted}
                 tabIndex={isRestricted ? -1 : undefined}
                 className={cn(
-                  'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all group outline-none',
+                  'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors group outline-none',
                   isRestricted
                     ? 'opacity-40 text-[var(--table-header-color)] hover:text-[var(--table-header-color)] bg-transparent border border-transparent cursor-not-allowed select-none'
                     : isActive

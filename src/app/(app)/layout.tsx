@@ -1,5 +1,8 @@
+import { cookies } from 'next/headers';
 import { getSessionUser } from '@/lib/auth';
-import { UserProvider } from '@/context/UserContext';
+import { getInitialProjectForUser } from '@/lib/project-loader';
+import { SELECTED_PROJECT_COOKIE } from '@/lib/project-selection';
+import { ProjectProvider } from '@/context/ProjectContext';
 import { AppLayoutContainer } from '@/components/AppLayoutContainer';
 
 export default async function AppLayout({
@@ -8,9 +11,22 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const user = await getSessionUser();
+  const cookieStore = await cookies();
+  const rawSelectedProjectId = cookieStore.get(SELECTED_PROJECT_COOKIE)?.value;
+  let savedProjectId: string | null = null;
+  if (rawSelectedProjectId) {
+    try {
+      savedProjectId = decodeURIComponent(rawSelectedProjectId);
+    } catch {
+      savedProjectId = rawSelectedProjectId;
+    }
+  }
+  const initialProject =
+    user && savedProjectId ? await getInitialProjectForUser(user, savedProjectId) : null;
+
   return (
-    <UserProvider user={user}>
+    <ProjectProvider initialProject={initialProject}>
       <AppLayoutContainer>{children}</AppLayoutContainer>
-    </UserProvider>
+    </ProjectProvider>
   );
 }

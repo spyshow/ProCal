@@ -1,26 +1,49 @@
 import i18n from 'i18next';
 import enTranslations from './locales/en.json';
-import arTranslations from './locales/ar.json';
-import deTranslations from './locales/de.json';
-import itTranslations from './locales/it.json';
 
 export const defaultNS = 'common';
 export const resources = {
   en: {
     common: enTranslations,
   },
-  ar: {
-    common: arTranslations,
-  },
-  de: {
-    common: deTranslations,
-  },
-  it: {
-    common: itTranslations,
-  },
 } as const;
 
 export type SupportedLanguage = 'en' | 'ar' | 'de' | 'it';
+
+const localeLoaders: Record<Exclude<SupportedLanguage, 'en'>, () => Promise<{ default: Record<string, unknown> }>> = {
+  ar: () => import('./locales/ar.json'),
+  de: () => import('./locales/de.json'),
+  it: () => import('./locales/it.json'),
+};
+
+const inflightLocaleLoads = new Map<SupportedLanguage, Promise<void>>();
+
+export async function loadLocale(lang: SupportedLanguage): Promise<void> {
+  if (lang === 'en' || i18n.hasResourceBundle(lang, defaultNS)) {
+    return;
+  }
+
+  const existing = inflightLocaleLoads.get(lang);
+  if (existing) {
+    return existing;
+  }
+
+  const loader = localeLoaders[lang];
+  if (!loader) {
+    return;
+  }
+
+  const promise = loader()
+    .then((mod) => {
+      i18n.addResourceBundle(lang, defaultNS, mod.default, true, true);
+    })
+    .finally(() => {
+      inflightLocaleLoads.delete(lang);
+    });
+
+  inflightLocaleLoads.set(lang, promise);
+  return promise;
+}
 
 export const LANGUAGE_STORAGE_KEY = 'procal_lang';
 

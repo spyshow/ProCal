@@ -49,9 +49,12 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
       <div
         id="procal-floating-dock"
         data-qa-ignore="true"
-        className={`fixed bottom-3.5 ${isRtl ? 'left-4' : 'right-4'} z-40 flex items-center gap-2 print:hidden`}
+        className={`fixed bottom-3.5 ${isRtl ? 'left-4' : 'right-4'} z-40 flex items-center print:hidden`}
       >
-        <div id="procal-qa-trigger-slot" className="contents" />
+        <div
+          id="procal-qa-trigger-slot"
+          className={`absolute top-1/2 -translate-y-1/2 flex items-center w-max ${isRtl ? 'left-full ml-2' : 'right-full mr-2'}`}
+        />
         <FeedbackFloatingButton />
       </div>
     </div>

@@ -3,6 +3,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import {
   dataUrlToFile,
   uploadScreenshot,
@@ -15,6 +17,11 @@ vi.mock("html2canvas", () => ({
   default: (...args: unknown[]) => mockHtml2Canvas(...args),
 }));
 
+const mockToPng = vi.fn();
+vi.mock("html-to-image", () => ({
+  toPng: (...args: unknown[]) => mockToPng(...args),
+}));
+
 describe("screenshot utility", () => {
   const samplePngDataUrl =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -22,6 +29,7 @@ describe("screenshot utility", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     mockHtml2Canvas.mockReset();
+    mockToPng.mockReset();
   });
 
   describe("dataUrlToFile", () => {
@@ -133,6 +141,24 @@ describe("screenshot utility", () => {
 
       const tableEl = document.querySelector('main') as HTMLElement;
       expect(options?.ignoreElements?.(tableEl)).toBe(false);
+    });
+
+    it("falls back to dynamically imported html-to-image when html2canvas rejects", async () => {
+      mockHtml2Canvas.mockRejectedValue(new Error("canvas failed"));
+      mockToPng.mockResolvedValue(samplePngDataUrl);
+
+      document.body.innerHTML = `<div id="procal-app-root"><main id="procal-main-content"><div>Test</div></main></div>`;
+
+      const result = await captureScreen();
+      expect(result).toBe(samplePngDataUrl);
+      expect(mockToPng).toHaveBeenCalledTimes(1);
+    });
+
+    it("has no top-level static imports of html2canvas or html-to-image", () => {
+      const source = fs.readFileSync(path.resolve(__dirname, "screenshot.ts"), "utf8");
+      expect(source).not.toMatch(/^import\s+.*from\s+["'](?:html2canvas|html-to-image)["']/m);
+      expect(source).toContain('import("html2canvas")');
+      expect(source).toContain('import("html-to-image")');
     });
   });
 });

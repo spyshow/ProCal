@@ -28,22 +28,22 @@ export function ThemeProvider({ children, initialTheme }: ThemeProviderProps) {
     return DEFAULT_THEME;
   }, [initialTheme]);
 
-  const [theme, setThemeState] = useState<ThemeMode>(() => {
-    if (typeof window !== 'undefined') {
-      const savedLocal = localStorage.getItem(THEME_COOKIE_NAME);
-      if (isValidTheme(savedLocal)) {
-        return savedLocal;
-      }
-    }
-    return validatedInitial;
-  });
+  const [theme, setThemeState] = useState<ThemeMode>(validatedInitial);
 
-  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
-    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(true);
+
+  // Post-hydration sync with localStorage so SSR and initial client render match
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const savedLocal = localStorage.getItem(THEME_COOKIE_NAME);
+      if (isValidTheme(savedLocal) && savedLocal !== validatedInitial) {
+        setThemeState(savedLocal);
+      }
+    } catch {
+      // ignore localStorage read errors
     }
-    return true;
-  });
+  }, [validatedInitial]);
 
   // Sync with system preference changes
   useEffect(() => {

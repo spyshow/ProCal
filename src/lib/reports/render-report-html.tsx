@@ -15,6 +15,7 @@ import VDScheduleTable from '@/components/report/VDScheduleTable';
 import ShortCircuitScheduleTable from '@/components/report/ShortCircuitScheduleTable';
 import BOMScheduleTable from '@/components/report/BOMScheduleTable';
 import ReportHeader from '@/components/report/ReportHeader';
+import { runInStaticReportMode } from '@/components/common/static-report-mode';
 
 export interface RenderReportHtmlOptions {
   project: Project;
@@ -51,7 +52,8 @@ export function renderReportHtml(options: RenderReportHtmlOptions): string {
     prefManufacturer
   );
 
-  const reportMarkup = ReactDOMServer.renderToStaticMarkup(
+  const reportMarkup = runInStaticReportMode(() =>
+    ReactDOMServer.renderToStaticMarkup(
     <div className="report-root w-full bg-white text-slate-900">
       {/* Page 1: Cover Page */}
       <div className="w-full bg-white text-slate-900 p-2">
@@ -122,6 +124,7 @@ export function renderReportHtml(options: RenderReportHtmlOptions): string {
         />
       </div>
     </div>
+    )
   );
 
   return wrapReportMarkup(reportMarkup, `${project.name} - Engineering Package`, Boolean(project.isTrial));

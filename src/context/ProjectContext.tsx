@@ -4,6 +4,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import type { Project } from "@/types";
 import { SELECTED_PROJECT_STORAGE_KEY, setSelectedProjectCookie } from "@/lib/project-selection";
+import { hydrateProjectRelations } from "@/lib/project-relations";
 
 export type PreferredManufacturer = "ABB" | "SCHNEIDER" | "EATON" | "SIEMENS" | "LEGRAND" | "ISKRA" | "MIXED";
 
@@ -39,7 +40,9 @@ export function ProjectProvider({
   initialProject?: Project | null;
 }) {
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(initialProject?.id ?? null);
-  const [selectedProject, setSelectedProject] = useState<Project | null>(initialProject ?? null);
+  const [selectedProject, setSelectedProject] = useState<Project | null>(() =>
+    hydrateProjectRelations(initialProject ?? null)
+  );
   const [preferredManufacturer, setPreferredManufacturer] = useState<PreferredManufacturer>(
     (initialProject?.preferredManufacturer as PreferredManufacturer) || "MIXED"
   );
@@ -94,7 +97,7 @@ export function ProjectProvider({
           const data = await res.json();
           // Only update if this response corresponds to the currently active selection
           if (selectedProjectIdRef.current === projectId) {
-            setSelectedProject(data);
+            setSelectedProject(hydrateProjectRelations(data));
             if (data.preferredManufacturer) {
               setPreferredManufacturer(data.preferredManufacturer);
               localStorage.setItem("preferred_manufacturer", data.preferredManufacturer);

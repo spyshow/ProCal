@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 const LETSREPLAY_SRC = "https://letsreplay.co/tracker.js";
+const INTERACTION_EVENTS = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
 
 export function LetsReplayAnalytics() {
   const siteId =
@@ -18,6 +19,7 @@ export function LetsReplayAnalytics() {
     let idleHandle: number | null = null;
     let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
+    let triggered = false;
 
     const inject = () => {
       if (cancelled) return;
@@ -31,28 +33,34 @@ export function LetsReplayAnalytics() {
       (document.body || document.head).appendChild(script);
     };
 
-    const schedule = () => {
-      if (cancelled) return;
-      const win = window as Window & {
-        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-        cancelIdleCallback?: (id: number) => void;
-      };
-      if (typeof win.requestIdleCallback === "function") {
-        idleHandle = win.requestIdleCallback(inject, { timeout: 4000 });
-      } else {
-        timeoutHandle = setTimeout(inject, 2000);
+    const cleanupListeners = () => {
+      for (const evt of INTERACTION_EVENTS) {
+        window.removeEventListener(evt, onInteraction);
       }
     };
 
-    if (document.readyState === "complete") {
-      schedule();
-    } else {
-      window.addEventListener("load", schedule, { once: true });
+    const onInteraction = () => {
+      if (cancelled || triggered) return;
+      triggered = true;
+      cleanupListeners();
+
+      const win = window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      };
+      if (typeof win.requestIdleCallback === "function") {
+        idleHandle = win.requestIdleCallback(inject, { timeout: 1500 });
+      } else {
+        timeoutHandle = setTimeout(inject, 0);
+      }
+    };
+
+    for (const evt of INTERACTION_EVENTS) {
+      window.addEventListener(evt, onInteraction, { once: true, passive: true });
     }
 
     return () => {
       cancelled = true;
-      window.removeEventListener("load", schedule);
+      cleanupListeners();
       const win = window as Window & {
         cancelIdleCallback?: (id: number) => void;
       };

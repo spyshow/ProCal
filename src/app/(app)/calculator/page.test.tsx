@@ -301,4 +301,20 @@ describe('CalculatorPage - Bundle hygiene (no motion-icons-react)', () => {
     const cssSource = fs.readFileSync(path.resolve(__dirname, '../../globals.css'), 'utf8');
     expect(cssSource).not.toContain('motion-icons-react/style.css');
   });
+
+  it('avoids non-composited transition-all across calculator page and floating dock triggers', () => {
+    const pageSource = fs.readFileSync(path.resolve(__dirname, 'page.tsx'), 'utf8');
+    const feedbackSource = fs.readFileSync(
+      path.resolve(__dirname, '../../../components/FeedbackFloatingButton.tsx'),
+      'utf8'
+    );
+    const qaDrawerSource = fs.readFileSync(
+      path.resolve(__dirname, '../../../components/QAReviewDrawer.tsx'),
+      'utf8'
+    );
+
+    expect(pageSource).not.toContain('transition-all');
+    expect(feedbackSource).not.toContain('transition-all');
+    expect(qaDrawerSource).not.toContain('transition-all');
+  });
 });

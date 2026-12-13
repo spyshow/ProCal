@@ -110,4 +110,9 @@ describe("Sidebar & WorkflowStepper performance and accessibility", () => {
       expect(link.className).not.toContain("transition-all");
     }
   });
+
+  it("avoids continuous animate-pulse animations inside the rendered Sidebar", () => {
+    const { container } = render(<Sidebar />);
+    expect(container.querySelector(".animate-pulse")).toBeNull();
+  });
 });

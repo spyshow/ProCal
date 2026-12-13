@@ -239,7 +239,7 @@ export function QAReviewDrawer({ pageKey, pageTitle }: QAReviewDrawerProps) {
             type="button"
             data-qa-ignore="true"
             onClick={() => setIsOpen(true)}
-            className="qa-floating-trigger group flex items-center justify-center gap-1.5 h-8 px-3 rounded-full bg-[var(--card-bg,#0f172a)]/95 hover:bg-[var(--card-bg-subtle,#1e293b)] text-[var(--foreground-color,#f8fafc)] border border-[var(--border-color,#334155)] shadow-md shadow-black/10 hover:shadow-orange-500/10 hover:border-orange-500/50 transition-all duration-200 text-[11px] font-semibold backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-orange-400 cursor-pointer"
+            className="qa-floating-trigger group flex items-center justify-center gap-1.5 h-8 px-3 rounded-full bg-[var(--card-bg,#0f172a)]/95 hover:bg-[var(--card-bg-subtle,#1e293b)] text-[var(--foreground-color,#f8fafc)] border border-[var(--border-color,#334155)] shadow-md shadow-black/10 hover:shadow-orange-500/10 hover:border-orange-500/50 transition-colors duration-200 text-[11px] font-semibold backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-orange-400 cursor-pointer"
             title={t("qa.qaReviewNotes", "QA Review Notes")}
             aria-label={t("qa.qaReviewNotes", "QA Review Notes")}
           >
@@ -263,7 +263,7 @@ export function QAReviewDrawer({ pageKey, pageTitle }: QAReviewDrawerProps) {
           <button
             type="button"
             onClick={() => setIsOpen(true)}
-            className="group flex items-center justify-center gap-1.5 h-8 px-3 rounded-full bg-[var(--card-bg,#0f172a)]/95 hover:bg-[var(--card-bg-subtle,#1e293b)] text-[var(--foreground-color,#f8fafc)] border border-[var(--border-color,#334155)] shadow-md shadow-black/10 hover:shadow-orange-500/10 hover:border-orange-500/50 transition-all duration-200 text-[11px] font-semibold backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-orange-400 cursor-pointer"
+            className="group flex items-center justify-center gap-1.5 h-8 px-3 rounded-full bg-[var(--card-bg,#0f172a)]/95 hover:bg-[var(--card-bg-subtle,#1e293b)] text-[var(--foreground-color,#f8fafc)] border border-[var(--border-color,#334155)] shadow-md shadow-black/10 hover:shadow-orange-500/10 hover:border-orange-500/50 transition-colors duration-200 text-[11px] font-semibold backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-orange-400 cursor-pointer"
             title={t("qa.qaReviewNotes", "QA Review Notes")}
             aria-label={t("qa.qaReviewNotes", "QA Review Notes")}
           >
@@ -321,7 +321,7 @@ export function QAReviewDrawer({ pageKey, pageTitle }: QAReviewDrawerProps) {
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="p-1.5 rounded-lg text-[var(--table-header-color)] hover:text-orange-600 dark:hover:text-orange-400 hover:bg-orange-500/10 dark:hover:bg-orange-500/20 border border-transparent hover:border-orange-500/30 transition-all cursor-pointer"
+                className="p-1.5 rounded-lg text-[var(--table-header-color)] hover:text-orange-600 dark:hover:text-orange-400 hover:bg-orange-500/10 dark:hover:bg-orange-500/20 border border-transparent hover:border-orange-500/30 transition-colors cursor-pointer"
                 title={t("common.close", "Close")}
                 aria-label={t("common.close", "Close")}
               >
@@ -530,7 +530,7 @@ export function QAReviewDrawer({ pageKey, pageTitle }: QAReviewDrawerProps) {
               ) : (
                 <button
                   onClick={() => setFormOpen(true)}
-                  className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl border border-dashed border-[var(--border-color)] hover:border-orange-500/60 hover:bg-orange-500/5 text-[var(--foreground-color)] hover:text-orange-600 dark:hover:text-orange-400 text-xs font-medium transition-all cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl border border-dashed border-[var(--border-color)] hover:border-orange-500/60 hover:bg-orange-500/5 text-[var(--foreground-color)] hover:text-orange-600 dark:hover:text-orange-400 text-xs font-medium transition-colors cursor-pointer"
                 >
                   <Plus size={14} className="text-orange-600 dark:text-orange-400" />
                   {t("qa.addNote", "+ Add Note for this Module")}
@@ -551,7 +551,7 @@ export function QAReviewDrawer({ pageKey, pageTitle }: QAReviewDrawerProps) {
                   return (
                     <div
                       key={item.id}
-                      className={`p-3.5 rounded-xl border transition-all ${
+                      className={`p-3.5 rounded-xl border transition-colors ${
                         isResolved
                           ? "bg-[var(--card-bg-subtle)]/50 border-[var(--border-color)] opacity-60"
                           : item.severity === "CRITICAL"
@@ -604,7 +604,7 @@ export function QAReviewDrawer({ pageKey, pageTitle }: QAReviewDrawerProps) {
                           <button
                             type="button"
                             onClick={() => setZoomImageUrl(item.screenshotUrl!)}
-                            className="group relative block w-full overflow-hidden rounded-lg border border-[var(--border-color)] hover:border-orange-500/50 transition-all text-left bg-[var(--card-bg)]"
+                            className="group relative block w-full overflow-hidden rounded-lg border border-[var(--border-color)] hover:border-orange-500/50 transition-colors text-left bg-[var(--card-bg)]"
                           >
                             <img
                               src={item.screenshotUrl}
@@ -657,7 +657,7 @@ export function QAReviewDrawer({ pageKey, pageTitle }: QAReviewDrawerProps) {
             <button
               type="button"
               onClick={() => setZoomImageUrl(null)}
-              className="absolute -top-10 right-0 p-1.5 text-white/90 hover:text-orange-400 bg-black/60 hover:bg-black/80 border border-white/20 hover:border-orange-500/50 rounded-full transition-all cursor-pointer"
+              className="absolute -top-10 right-0 p-1.5 text-white/90 hover:text-orange-400 bg-black/60 hover:bg-black/80 border border-white/20 hover:border-orange-500/50 rounded-full transition-colors cursor-pointer"
               title={t("common.close", "Close")}
               aria-label={t("common.close", "Close")}
             >

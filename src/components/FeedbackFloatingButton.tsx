@@ -271,7 +271,7 @@ export function FeedbackFloatingButton() {
         onClick={handleOpen}
         aria-label={t('feedback.title', 'Send Feedback to Admin')}
         title={t('feedback.tooltip', 'Report an Error or Send Feedback to Admin')}
-        className="qa-feedback-trigger group flex items-center justify-center gap-1.5 h-8 px-3 rounded-full bg-[var(--card-bg,#0f172a)]/95 hover:bg-[var(--card-bg-subtle,#1e293b)] text-[var(--foreground-color,#f8fafc)] border border-[var(--border-color,#334155)] shadow-md shadow-black/10 hover:shadow-orange-500/10 hover:border-orange-500/50 transition-all duration-200 text-[11px] font-semibold backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-orange-400 cursor-pointer"
+        className="qa-feedback-trigger group flex items-center justify-center gap-1.5 h-8 px-3 rounded-full bg-[var(--card-bg,#0f172a)]/95 hover:bg-[var(--card-bg-subtle,#1e293b)] text-[var(--foreground-color,#f8fafc)] border border-[var(--border-color,#334155)] shadow-md shadow-black/10 hover:shadow-orange-500/10 hover:border-orange-500/50 transition-colors duration-200 text-[11px] font-semibold backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-orange-400 cursor-pointer"
       >
         <MessageSquareWarning size={14} className="text-orange-600 dark:text-orange-400 group-hover:scale-110 transition-transform shrink-0" />
         <span className="whitespace-nowrap font-medium text-[11px]">{t('feedback.buttonLabel', 'Feedback')}</span>
@@ -308,7 +308,7 @@ export function FeedbackFloatingButton() {
               <button
                 type="button"
                 onClick={handleClose}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-orange-600 dark:hover:text-orange-400 hover:bg-orange-500/10 dark:hover:bg-orange-500/20 border border-transparent hover:border-orange-500/30 transition-all focus:outline-none focus:ring-1 focus:ring-orange-500 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-orange-600 dark:hover:text-orange-400 hover:bg-orange-500/10 dark:hover:bg-orange-500/20 border border-transparent hover:border-orange-500/30 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-500 cursor-pointer"
                 aria-label={t('feedback.close', 'Close')}
               >
                 <X size={18} />
@@ -375,7 +375,7 @@ export function FeedbackFloatingButton() {
                           key={c.id}
                           type="button"
                           onClick={() => setCategory(c.id)}
-                          className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-medium border transition-all ${
+                          className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-medium border transition-colors ${
                             isSelected
                               ? 'border-orange-500 bg-orange-600/30 text-orange-200 ring-1 ring-orange-500/50 font-semibold'
                               : 'border-slate-700 bg-slate-800/60 text-slate-400 hover:text-slate-200 hover:border-slate-600'
@@ -626,7 +626,7 @@ export function FeedbackFloatingButton() {
                   <button
                     type="submit"
                     disabled={submitting || message.trim().length < 3}
-                    className="flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold text-slate-950 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 shadow-md shadow-orange-950/40 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                    className="flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold text-slate-950 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 shadow-md shadow-orange-950/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   >
                     {submitting ? (
                       <>
@@ -660,7 +660,7 @@ export function FeedbackFloatingButton() {
             <button
               type="button"
               onClick={() => setZoomImageUrl(null)}
-              className="absolute -top-10 right-0 p-1.5 text-white/90 hover:text-orange-400 bg-black/60 hover:bg-black/80 border border-white/20 hover:border-orange-500/50 rounded-full transition-all cursor-pointer"
+              className="absolute -top-10 right-0 p-1.5 text-white/90 hover:text-orange-400 bg-black/60 hover:bg-black/80 border border-white/20 hover:border-orange-500/50 rounded-full transition-colors cursor-pointer"
               title={t('common.close', 'Close')}
               aria-label={t('common.close', 'Close')}
             >

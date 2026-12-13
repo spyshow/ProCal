@@ -20,21 +20,10 @@ export async function getInitialProjectForUser(
           include: {
             floorDesigns: {
               include: {
-                items: {
-                  include: {
-                    apartmentTemplate: {
-                      include: { rooms: true },
-                    },
-                    loadLibraryItem: true,
-                  },
-                },
+                items: true,
               },
             },
-            buildingLoads: {
-              include: {
-                loadLibraryItem: true,
-              },
-            },
+            buildingLoads: true,
           },
         },
         apartmentTemplates: {

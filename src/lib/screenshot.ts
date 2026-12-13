@@ -9,9 +9,6 @@
  * or close the modal on the user's screen.
  */
 
-import html2canvas from "html2canvas";
-import { toPng } from "html-to-image";
-
 /**
  * Captures the underlying page content directly from the DOM using html2canvas
  * or html-to-image.
@@ -29,6 +26,7 @@ async function capturePageDom(): Promise<string | null> {
 
   // 1. Primary Strategy: html2canvas
   try {
+    const { default: html2canvas } = await import("html2canvas");
     const canvas = await html2canvas(root, {
       backgroundColor: "#020617", // Match ProCal slate-950 background
       logging: false,
@@ -85,6 +83,7 @@ async function capturePageDom(): Promise<string | null> {
 
   // 2. Secondary Strategy: html-to-image
   try {
+    const { toPng } = await import("html-to-image");
     const dataUrl = await toPng(root, {
       pixelRatio: Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 2),
       skipFonts: true,

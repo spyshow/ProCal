@@ -24,6 +24,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { setSelectedProjectCookie } from '@/lib/project-selection';
 import { useUpgradeTrialProject } from '@/hooks/useUpgradeTrialProject';
 
 interface Project {
@@ -121,6 +122,7 @@ export function TopHeader() {
     } finally {
       localStorage.removeItem('selected_project_id');
       localStorage.removeItem('preferred_manufacturer');
+      setSelectedProjectCookie(null);
       window.location.href = '/';
     }
   };

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const mockMutateProject = vi.fn();
 const mockRefreshProject = vi.fn();
@@ -40,9 +42,6 @@ vi.mock('@/components/ReadOnlyBanner', () => ({
 }));
 vi.mock('@/components/QAReviewDrawer', () => ({
   QAReviewDrawer: () => null,
-}));
-vi.mock('@/components/MotionIcon', () => ({
-  MotionIcon: () => null,
 }));
 
 const fetchMock = vi.fn();
@@ -194,5 +193,112 @@ describe('CalculatorPage - Editable Load Name', () => {
 
     expect(screen.queryByTitle('Edit load name')).not.toBeInTheDocument();
     expect(screen.queryByTitle('Click to rename')).not.toBeInTheDocument();
+  });
+});
+
+describe('CalculatorPage - Accessibility', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCanEdit = true;
+    mockProject = {
+      id: 'proj-1',
+      name: 'Test Project',
+      voltage: 400,
+      frequency: 50,
+      powerFactor: 0.85,
+      maxDemandFactor: 0.8,
+      apartmentTemplates: [
+        {
+          id: 'tpl-1',
+          name: '2BR Standard',
+          phases: 1,
+          rooms: [{ id: 'r-1', name: 'Living', area: 20, hasAc: false, acBtu: null, loadDensity: 20, connectedLoad: 400 }],
+        },
+      ],
+      loadLibraryItems: [],
+      buildings: [
+        {
+          id: 'bldg-1',
+          name: 'Main Building',
+          buildingLoads: [],
+          floorDesigns: [
+            {
+              id: 'fd-1',
+              floorNumber: 1,
+              name: 'Floor 1',
+              items: [
+                {
+                  id: 'item-1',
+                  name: 'Apartment 101',
+                  type: 'APARTMENT',
+                  calculatedConnectedLoad: 15,
+                  calculatedMaxDemand: 10,
+                  calculatedCurrent: 21.7,
+                  assignedPhase: 1,
+                  apartmentTemplate: {
+                    id: 'tpl-1',
+                    name: '2BR Standard',
+                    phases: 1,
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+  });
+
+  async function renderPage() {
+    const Page = (await import('./page')).default;
+    return render(<Page />);
+  }
+
+  it('uses an h2 for Per-Phase Balance heading (no skipped heading levels after h1)', async () => {
+    await renderPage();
+    expect(
+      screen.getByRole('heading', { level: 2, name: /per-phase balance/i })
+    ).toBeInTheDocument();
+  });
+
+  it('gives the row delete button an accessible name and avoids empty th headers', async () => {
+    const { container } = await renderPage();
+    fireEvent.click(screen.getByText('F1'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Apartment 101')).toBeInTheDocument();
+    });
+
+    expect(
+      screen.getByRole('button', { name: /delete apartment 101/i })
+    ).toBeInTheDocument();
+
+    const headers = Array.from(container.querySelectorAll('table th'));
+    expect(headers.length).toBeGreaterThan(0);
+    for (const th of headers) {
+      expect(th.textContent?.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it('associates Add Item form labels with their inputs/selects', async () => {
+    await renderPage();
+    fireEvent.click(screen.getByText('F1'));
+    fireEvent.click(screen.getByRole('button', { name: /add item/i }));
+
+    expect(screen.getByLabelText(/^type$/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/name \/ label/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^template$/i)).toBeInTheDocument();
+  });
+});
+
+describe('CalculatorPage - Bundle hygiene (no motion-icons-react)', () => {
+  it('does not import MotionIcon or motion-icons-react in calculator page', () => {
+    const pageSource = fs.readFileSync(path.resolve(__dirname, 'page.tsx'), 'utf8');
+    expect(pageSource).not.toMatch(/MotionIcon|motion-icons-react/);
+  });
+
+  it('does not import motion-icons-react/style.css in globals.css', () => {
+    const cssSource = fs.readFileSync(path.resolve(__dirname, '../../globals.css'), 'utf8');
+    expect(cssSource).not.toContain('motion-icons-react/style.css');
   });
 });

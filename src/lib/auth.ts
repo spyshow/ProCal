@@ -1,4 +1,5 @@
 import { SignJWT, jwtVerify } from "jose";
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { createHash, randomBytes } from "node:crypto";
@@ -113,8 +114,9 @@ export async function getUserByApiKey(rawKey: string) {
 
 /**
  * Returns the currently authenticated user from request cookies or Authorization Bearer API key.
+ * Memoized per React server render request via cache().
  */
-export async function getSessionUser() {
+export const getSessionUser = cache(async function getSessionUserUncached() {
   // 1. Check session_token cookie (web app)
   try {
     const cookieStore = await cookies();
@@ -151,7 +153,7 @@ export async function getSessionUser() {
   }
 
   return null;
-}
+});
 
 /**
  * Guard for admin-only routes. Returns either the authenticated admin user, or

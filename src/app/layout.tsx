@@ -4,7 +4,6 @@ import { cookies } from "next/headers";
 import "./globals.css";
 import { getSessionUser } from "@/lib/auth";
 import { UserProvider } from "@/context/UserContext";
-import { ProjectProvider } from "@/context/ProjectContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { THEME_COOKIE_NAME, DEFAULT_THEME, isValidTheme } from "@/lib/theme";
 import { I18nProvider } from "@/i18n";
@@ -18,8 +17,9 @@ const inter = Inter({
 
 const rubikArabic = Rubik({
   subsets: ["arabic", "latin"],
-  weight: ["300", "400", "500", "600", "700", "800", "900"],
+  weight: ["400", "500", "600", "700"],
   display: "swap",
+  preload: false,
   variable: "--font-rubik-arabic",
 });
 
@@ -68,16 +68,16 @@ export default async function RootLayout({
             __html: `(function(){try{var m=document.cookie.match(/(?:^|; )${THEME_COOKIE_NAME}=([^;]*)/);var t=m?decodeURIComponent(m[1]):null;if(!t){t=localStorage.getItem('${THEME_COOKIE_NAME}')}if(t==='blueprint'||t==='warm'||t==='dark'||t==='system'){var r=t;if(t==='system'){r=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'blueprint'}var d=document.documentElement;d.dataset.theme=r;if(r==='dark'){d.classList.add('dark')}else{d.classList.remove('dark')}}}catch(e){}})();`,
           }}
         />
-        <LetsReplayAnalytics />
       </head>
       <body className="min-h-full bg-[var(--background-color,#030712)] text-[var(--foreground-color,#f8fafc)] antialiased font-sans" suppressHydrationWarning>
         <I18nProvider>
           <UserProvider user={user}>
             <ThemeProvider initialTheme={initialTheme}>
-              <ProjectProvider>{children}</ProjectProvider>
+              {children}
             </ThemeProvider>
           </UserProvider>
         </I18nProvider>
+        <LetsReplayAnalytics />
       </body>
     </html>
   );

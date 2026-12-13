@@ -29,7 +29,6 @@ import InfoTooltip from '@/components/InfoTooltip';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import type { FloorItem, FloorDesign, Building, Project } from '@/types';
 import { phaseBalance } from '@/lib/calculations/phaseBalance';
-import { MotionIcon } from '@/components/MotionIcon';
 import WorkflowStepper from '@/components/layout/WorkflowStepper';
 import { AccessRestricted } from '@/components/AccessRestricted';
 import { ReadOnlyBanner } from '@/components/ReadOnlyBanner';
@@ -110,6 +109,7 @@ function EditableLoadName({
         <input
           ref={inputRef}
           type="text"
+          aria-label="Load name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
@@ -122,6 +122,7 @@ function EditableLoadName({
         />
         <button
           type="submit"
+          aria-label="Save"
           className="p-1 rounded text-emerald-500 hover:text-emerald-400 hover:bg-emerald-500/10 transition-colors cursor-pointer"
           title="Save"
         >
@@ -130,6 +131,7 @@ function EditableLoadName({
         <button
           type="button"
           onClick={handleCancel}
+          aria-label="Cancel"
           className="p-1 rounded text-rose-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
           title="Cancel"
         >
@@ -151,6 +153,7 @@ function EditableLoadName({
       <button
         type="button"
         onClick={() => setIsEditing(true)}
+        aria-label={`Edit ${initialName}`}
         className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 rounded text-[var(--table-header-color,#64748b)] hover:text-orange-500 transition-opacity cursor-pointer"
         title="Edit load name"
       >
@@ -170,7 +173,16 @@ function CalculatorContent() {
 
   const [project, setProject] = useState<Project | null>(selectedProject);
   const [loading, setLoading] = useState(!selectedProject);
-  const [selectedBuilding, setSelectedBuilding] = useState<string | null>(null);
+  const [selectedBuilding, setSelectedBuilding] = useState<string | null>(() => {
+    if (!selectedProject?.buildings?.length) return null;
+    if (focusFloorId) {
+      const matching = selectedProject.buildings.find((b) =>
+        b.floorDesigns?.some((fd) => fd.id === focusFloorId)
+      );
+      if (matching) return matching.id;
+    }
+    return selectedProject.buildings[0].id;
+  });
   const [expandedFloor, setExpandedFloor] = useState<string | null>(focusFloorId || null);
   const [expandedBuildingLoads, setExpandedBuildingLoads] = useState(true);
   const [showAddItem, setShowAddItem] = useState<string | null>(null);
@@ -516,11 +528,10 @@ function CalculatorContent() {
                     : 'bg-blue-600 hover:bg-blue-500 shadow-blue-600/20'
                 }`}
               >
-                <MotionIcon
-                  name="RefreshCw"
+                <RefreshCw
                   size={14}
-                  animation={needsRecalculation ? 'spin' : 'none'}
-                  className={`${!needsRecalculation ? 'group-hover:animate-[spin_1s_linear_infinite]' : ''}`}
+                  aria-hidden="true"
+                  className={needsRecalculation ? 'animate-spin' : 'group-hover:animate-[spin_1s_linear_infinite]'}
                 />
                 {needsRecalculation ? t('calculator.recalculateNeeded', 'Recalculate Needed') : t('calculator.recalculateAllFloors', 'Recalculate All Floors')}
               </button>
@@ -546,7 +557,11 @@ function CalculatorContent() {
                 }}
                 className="group flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-sm shadow-teal-600/20 transition-all text-white-force cursor-pointer"
               >
-                <MotionIcon name="ArrowUpDown" size={14} animation="none" className="group-hover:animate-[pulse_1s_ease-in-out_infinite]" />
+                <ArrowUpDown
+                  size={14}
+                  aria-hidden="true"
+                  className="group-hover:animate-[pulse_1s_ease-in-out_infinite]"
+                />
                 {t('calculator.rebalanceAll', 'Rebalance All')}
               </button>
             </div>
@@ -627,9 +642,9 @@ function CalculatorContent() {
         <div className="flex items-center justify-between mb-3.5">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-orange-500 inline-block" />
-            <h3 className="text-sm font-bold text-[var(--foreground-color,#f8fafc)] tracking-tight">
+            <h2 className="text-sm font-bold text-[var(--foreground-color,#f8fafc)] tracking-tight">
               {t('calculator.perPhaseBalance', 'Per-Phase Balance')} &mdash; {bldg.name}
-            </h3>
+            </h2>
           </div>
           <div className="flex items-center gap-2">
             {buildingBalance.imbalanced && (
@@ -786,7 +801,7 @@ function CalculatorContent() {
                           <th className="text-center">{t('calculator.loadKw', 'Load (kW)')}</th>
                           <th className="text-center">{t('calculator.demandKw', 'Demand (kW)')}</th>
                           <th className="text-center">{t('cableSchedule.current', 'Current (A)')}</th>
-                          <th className="text-center"></th>
+                          <th className="text-center"><span className="sr-only">{t('common.actions', 'Actions')}</span></th>
                         </tr>
                       </thead>
                       <tbody>
@@ -915,7 +930,10 @@ function CalculatorContent() {
                               <td className="text-center">
                                 {!isReadOnly ? (
                                   <button
+                                    type="button"
                                     onClick={() => handleDeleteItem(item.id)}
+                                    aria-label={`Delete ${item.name}`}
+                                    title={t('common.delete', 'Delete')}
                                     className="p-1 rounded text-gray-600 hover:text-red-400"
                                   >
                                     <Trash2 size={12} />
@@ -939,14 +957,17 @@ function CalculatorContent() {
                       </p>
                       <div className="flex flex-wrap items-end gap-3">
                         <div className="w-36 shrink-0">
-                          <label className="flex items-center gap-1 text-[11px] font-semibold text-[var(--table-header-color,#64748b)] uppercase tracking-wider mb-1.5">
-                            Type
+                          <div className="flex items-center gap-1 mb-1.5">
+                            <label htmlFor={`add-type-${fd.id}`} className="text-[11px] font-semibold text-[var(--table-header-color,#64748b)] uppercase tracking-wider">
+                              Type
+                            </label>
                             <InfoTooltip
                               label="Item Type"
                               helper="Apartment uses an apartment template with IEC demand factors. Service/Pump/Elevator panels can be picked from the load library or entered as a custom kW."
                             />
-                          </label>
+                          </div>
                           <select
+                            id={`add-type-${fd.id}`}
                             value={addForm.type}
                             onChange={(e) => setAddForm({ ...addForm, type: e.target.value })}
                             className="dense-input w-full rounded-lg border border-[var(--border-color,#374151)] bg-[var(--input-bg,#1f2937)] text-xs py-2 text-[var(--input-color,#f8fafc)] shadow-xs"
@@ -986,14 +1007,17 @@ function CalculatorContent() {
                             ) : (
                               <>
                                 <div className="flex-1 min-w-[200px]">
-                                  <label className="flex items-center gap-1 text-[11px] font-semibold text-[var(--table-header-color,#64748b)] uppercase tracking-wider mb-1.5">
-                                    {t('calculator.template', 'Template')}
+                                  <div className="flex items-center gap-1 mb-1.5">
+                                    <label htmlFor={`add-template-${fd.id}`} className="text-[11px] font-semibold text-[var(--table-header-color,#64748b)] uppercase tracking-wider">
+                                      {t('calculator.template', 'Template')}
+                                    </label>
                                     <InfoTooltip
                                       label={t('apartment.template', 'Apartment Template')}
                                       helper={t('calculator.templateHelper', 'Choose a saved apartment template. Its connected load and max demand are calculated from room areas, load densities, and AC units.')}
                                     />
-                                  </label>
+                                  </div>
                                   <select
+                                    id={`add-template-${fd.id}`}
                                     value={addForm.apartmentTemplateId}
                                     onChange={(e) => {
                                       const tpl = project.apartmentTemplates.find((t) => t.id === e.target.value);
@@ -1018,8 +1042,9 @@ function CalculatorContent() {
                                   </select>
                                 </div>
                                 <div className="w-56 shrink-0">
-                                  <label className="block text-[11px] font-semibold text-[var(--table-header-color,#64748b)] uppercase tracking-wider mb-1.5">{t('calculator.nameLabel', 'Name / Label')}</label>
+                                  <label htmlFor={`add-name-${fd.id}`} className="block text-[11px] font-semibold text-[var(--table-header-color,#64748b)] uppercase tracking-wider mb-1.5">{t('calculator.nameLabel', 'Name / Label')}</label>
                                   <input
+                                    id={`add-name-${fd.id}`}
                                     value={addForm.name}
                                     onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
                                     className="dense-input w-full rounded-lg border border-[var(--border-color,#374151)] bg-[var(--input-bg,#1f2937)] text-xs py-2 text-[var(--input-color,#f8fafc)] shadow-xs"
@@ -1032,14 +1057,17 @@ function CalculatorContent() {
                         ) : (
                           <>
                             <div className="flex-1 min-w-[200px]">
-                              <label className="flex items-center gap-1 text-[11px] font-semibold text-[var(--table-header-color,#64748b)] uppercase tracking-wider mb-1.5">
-                                {t('calculator.source', 'Source')}
+                              <div className="flex items-center gap-1 mb-1.5">
+                                <label htmlFor={`add-source-${fd.id}`} className="text-[11px] font-semibold text-[var(--table-header-color,#64748b)] uppercase tracking-wider">
+                                  {t('calculator.source', 'Source')}
+                                </label>
                                 <InfoTooltip
                                   label={t('calculator.loadSource', 'Load Source')}
                                   helper={t('calculator.loadSourceHelper', 'Pick a predefined load from the library, or choose Custom kW to enter a one-off power value for a service panel, pump, or elevator.')}
                                 />
-                              </label>
+                              </div>
                               <select
+                                id={`add-source-${fd.id}`}
                                 value={addForm.loadLibraryItemId || '_custom'}
                                 onChange={(e) => {
                                   if (e.target.value === '_custom') {
@@ -1068,8 +1096,9 @@ function CalculatorContent() {
                               </select>
                             </div>
                             <div className="flex-1 min-w-[160px]">
-                              <label className="block text-[11px] font-semibold text-[var(--table-header-color,#64748b)] uppercase tracking-wider mb-1.5">{t('calculator.nameLabel', 'Name / Label')}</label>
+                              <label htmlFor={`add-name-${fd.id}`} className="block text-[11px] font-semibold text-[var(--table-header-color,#64748b)] uppercase tracking-wider mb-1.5">{t('calculator.nameLabel', 'Name / Label')}</label>
                               <input
+                                id={`add-name-${fd.id}`}
                                 value={addForm.name}
                                 onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
                                 className="dense-input w-full rounded-lg border border-[var(--border-color,#374151)] bg-[var(--input-bg,#1f2937)] text-xs py-2 text-[var(--input-color,#f8fafc)] shadow-xs"
@@ -1078,14 +1107,17 @@ function CalculatorContent() {
                             </div>
                             {!addForm.loadLibraryItemId && (
                               <div className="w-28 shrink-0">
-                                <label className="flex items-center gap-1 text-[11px] font-semibold text-[var(--table-header-color,#64748b)] uppercase tracking-wider mb-1.5">
-                                  {t('calculator.powerKw', 'Power (kW)')}
+                                <div className="flex items-center gap-1 mb-1.5">
+                                  <label htmlFor={`add-power-${fd.id}`} className="text-[11px] font-semibold text-[var(--table-header-color,#64748b)] uppercase tracking-wider">
+                                    {t('calculator.powerKw', 'Power (kW)')}
+                                  </label>
                                   <InfoTooltip
                                     label={t('calculator.customPower', 'Custom Power')}
                                     helper={t('calculator.customPowerHelper', 'Enter the installed active power in kilowatts. The calculator applies power factor and demand factor to calculate the demand and current.')}
                                   />
-                                </label>
+                                </div>
                                 <input
+                                  id={`add-power-${fd.id}`}
                                   type="number"
                                   step="0.1"
                                   value={addForm.customKw}
@@ -1194,11 +1226,11 @@ function CalculatorContent() {
                   {copySourceFloor === fd.id && (
                     <div className="rounded-xl border border-blue-500/30 bg-[var(--card-bg,#0b0f19)] p-4 space-y-3.5 w-full shadow-md">
                       <div className="flex items-center justify-between">
-                        <h4 className="text-xs font-semibold text-[var(--foreground-color,#f8fafc)]">
+                        <h3 className="text-xs font-semibold text-[var(--foreground-color,#f8fafc)]">
                           {fd.items.length === 1
                             ? t('calculator.copyItemsPrompt', `Copy ${fd.items.length} item from F${fd.floorNumber} to:`, { count: fd.items.length, floor: fd.floorNumber })
                             : t('calculator.copyItemsPrompt_plural', `Copy ${fd.items.length} items from F${fd.floorNumber} to:`, { count: fd.items.length, floor: fd.floorNumber })}
-                        </h4>
+                        </h3>
                         <div className="flex items-center gap-2">
                           <button
                             type="button"

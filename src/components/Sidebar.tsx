@@ -195,7 +195,7 @@ export default function Sidebar() {
       style={{ width: isCollapsed ? "64px" : "260px" }}
       className={cn(
         "fixed top-0 h-screen flex flex-col bg-[var(--sidebar-bg,rgba(3,7,18,0.95))] backdrop-blur-xl z-40 select-none shadow-2xl transition-colors duration-200",
-        mounted && "transition-all duration-200",
+        mounted && "transition-[width] duration-200",
         isRtl ? "right-0 border-l border-[var(--sidebar-border,rgba(31,41,55,0.8))]" : "left-0 border-r border-[var(--sidebar-border,rgba(31,41,55,0.8))]"
       )}
     >
@@ -252,10 +252,11 @@ export default function Sidebar() {
               <div key={href} className="space-y-0.5">
                 <Link
                   href={href}
+                  prefetch={false}
                   data-tour={tourKey}
                   title={isCollapsed ? label : undefined}
                   className={cn(
-                    "group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 outline-none",
+                    "group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150 outline-none",
                     isCollapsed ? "justify-center px-0 py-2.5" : "",
                     isActive
                       ? isRtl
@@ -291,7 +292,7 @@ export default function Sidebar() {
                     {/* Project Header Row */}
                     <div
                       className={cn(
-                        "group flex items-center justify-between rounded-lg text-sm font-semibold transition-all duration-150 outline-none relative overflow-hidden",
+                        "group flex items-center justify-between rounded-lg text-sm font-semibold transition-colors duration-150 outline-none relative overflow-hidden",
                         isCollapsed
                           ? "justify-center p-2 mx-auto w-10 h-9"
                           : isRtl
@@ -304,6 +305,7 @@ export default function Sidebar() {
                     >
                       <Link
                         href={`/projects/${selectedProject.id}`}
+                        prefetch={false}
                         title={isCollapsed ? `${selectedProject.name} (${t('projects.buildingsAndSettings', 'Buildings & Settings')})` : selectedProject.name}
                         className="flex items-center gap-2 flex-1 min-w-0"
                       >
@@ -327,6 +329,7 @@ export default function Sidebar() {
                           type="button"
                           onClick={toggleProjectSubnav}
                           title={projectSubnavOpen ? t('common.collapse', 'Collapse') : t('common.expand', 'Expand')}
+                          aria-label={projectSubnavOpen ? t('common.collapse', 'Collapse') : t('common.expand', 'Expand')}
                           className="p-1 rounded hover:bg-[var(--card-bg-subtle,rgba(17,24,39,0.8))] text-[var(--foreground-color,#f8fafc)] hover:text-orange-400 transition-colors shrink-0"
                           aria-expanded={projectSubnavOpen}
                         >
@@ -393,9 +396,10 @@ export default function Sidebar() {
                             <Link
                               key={sub.id}
                               href={sub.href}
+                              prefetch={false}
                               onClick={() => setActiveQueryTab(sub.id)}
                               className={cn(
-                                "flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs font-medium transition-all duration-150 group/sub",
+                                "flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs font-medium transition-colors duration-150 group/sub",
                                 sub.isActive
                                   ? "sidebar-active-item font-bold shadow-sm"
                                   : "text-[var(--table-header-color,#9ca3af)] hover:text-[var(--foreground-color,#f8fafc)] hover:bg-[var(--card-bg-subtle,rgba(17,24,39,0.6))]"
@@ -463,6 +467,7 @@ export default function Sidebar() {
                 <div key={href} className="relative z-10">
                   <Link
                     href={isRestricted ? "#" : href}
+                    prefetch={false}
                     onClick={(e) => {
                       if (isRestricted) {
                         e.preventDefault();
@@ -474,7 +479,7 @@ export default function Sidebar() {
                     data-tour={tourKey}
                     title={isCollapsed ? (isRestricted ? `${stepNumber}. ${label} (${t('rbac.accessRestricted', 'Restricted')})` : `${stepNumber}. ${label}`) : isRestricted ? `${label} (${t('rbac.accessRestricted', 'Restricted')})` : undefined}
                     className={cn(
-                      "group flex items-center rounded-lg text-sm font-medium transition-all duration-150 outline-none relative",
+                      "group flex items-center rounded-lg text-sm font-medium transition-colors duration-150 outline-none relative",
                       isCollapsed ? "justify-center p-2.5" : "gap-2.5 px-2.5 py-2",
                       isRestricted
                         ? "opacity-40 text-slate-500 cursor-not-allowed select-none"
@@ -512,7 +517,7 @@ export default function Sidebar() {
                       <>
                         <span
                           className={cn(
-                            "w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-mono font-bold transition-all duration-150 shrink-0 border z-10",
+                            "w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-mono font-bold transition-colors duration-150 shrink-0 border z-10",
                             isActive
                               ? "bg-orange-500 text-white border-orange-400 shadow-[0_0_10px_rgba(234,88,12,0.6)] ring-2 ring-orange-500/20"
                               : "bg-[var(--card-bg,#0b0f19)] text-[var(--table-header-color,#9ca3af)] border-[var(--border-color,#1f2937)] group-hover:border-orange-500/50 group-hover:text-[var(--foreground-color,#f8fafc)]"
@@ -561,10 +566,11 @@ export default function Sidebar() {
         {/* Settings Button */}
         <Link
           href="/settings"
+          prefetch={false}
           data-tour="tour-settings"
           title={isCollapsed ? t('nav.settings', 'Settings') : undefined}
           className={cn(
-            "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 outline-none",
+            "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150 outline-none",
             isCollapsed ? "justify-center px-0 py-2.5" : "",
             pathname === "/settings" || pathname.startsWith("/settings/")
               ? "sidebar-active-item border-l-2 font-bold"
@@ -591,7 +597,7 @@ export default function Sidebar() {
           data-tour="sidebar-toggle"
           onClick={toggleSidebar}
           className={cn(
-            "flex items-center rounded-lg transition-all duration-150 text-sm w-full outline-none",
+            "flex items-center rounded-lg transition-colors duration-150 text-sm w-full outline-none",
             "text-[var(--table-header-color,#9ca3af)] hover:text-[var(--foreground-color,#f8fafc)] hover:bg-[var(--card-bg-subtle,rgba(17,24,39,0.8))]",
             isCollapsed ? "justify-center p-2.5" : "justify-between px-3 py-2.5"
           )}

@@ -2,4 +2,4 @@
  * Application release version displayed in the UI.
  * Keep in sync with package.json version.
  */
-export const APP_VERSION = 'v1.8.1';
+export const APP_VERSION = 'v1.8.2';

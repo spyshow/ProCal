@@ -17,7 +17,6 @@ const inter = Inter({
 
 const rubikArabic = Rubik({
   subsets: ["arabic", "latin"],
-  weight: ["400", "500", "600", "700"],
   display: "swap",
   preload: false,
   variable: "--font-rubik-arabic",

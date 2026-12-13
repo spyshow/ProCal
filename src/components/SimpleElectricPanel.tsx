@@ -48,22 +48,22 @@ export function SimpleElectricPanel({ children }: SimpleElectricPanelProps) {
             <div className="flex items-center gap-1.5 px-2 py-0.5 mt-1 rounded bg-slate-950/80 border border-slate-800 shadow-inner">
               {/* L1 (Brown / Red) */}
               <div className="flex flex-col items-center">
-                <span className="w-2 h-3.5 rounded-t-sm bg-red-600 shadow-[0_0_8px_rgba(239,68,68,0.9)] animate-pulse" />
+                <span className="w-2 h-3.5 rounded-t-sm bg-red-600 shadow-[0_0_8px_rgba(239,68,68,0.9)]" />
                 <span className="text-[7px] font-mono font-bold text-red-400">L1</span>
               </div>
               {/* L2 (Black / Amber) */}
               <div className="flex flex-col items-center">
-                <span className="w-2 h-3.5 rounded-t-sm bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.9)] animate-pulse" />
+                <span className="w-2 h-3.5 rounded-t-sm bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.9)]" />
                 <span className="text-[7px] font-mono font-bold text-amber-400">L2</span>
               </div>
               {/* L3 (Grey / Blue) */}
               <div className="flex flex-col items-center">
-                <span className="w-2 h-3.5 rounded-t-sm bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.9)] animate-pulse" />
+                <span className="w-2 h-3.5 rounded-t-sm bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.9)]" />
                 <span className="text-[7px] font-mono font-bold text-sky-400">L3</span>
               </div>
               {/* Neutral N (Cyan) */}
               <div className="flex flex-col items-center">
-                <span className="w-2 h-3.5 rounded-t-sm bg-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.9)] animate-pulse" />
+                <span className="w-2 h-3.5 rounded-t-sm bg-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.9)]" />
                 <span className="text-[7px] font-mono font-bold text-cyan-300">N</span>
               </div>
             </div>
@@ -101,19 +101,19 @@ export function SimpleElectricPanel({ children }: SimpleElectricPanelProps) {
             {/* 4 Conductor Breakouts */}
             <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-950/90 border border-slate-800 shadow-inner">
               <div className="flex flex-col items-center">
-                <span className="w-1.5 h-3 rounded-b-sm bg-red-600 shadow-[0_0_6px_rgba(239,68,68,0.9)] animate-pulse" />
+                <span className="w-1.5 h-3 rounded-b-sm bg-red-600 shadow-[0_0_6px_rgba(239,68,68,0.9)]" />
                 <span className="text-[6px] font-mono font-bold text-red-400">L1</span>
               </div>
               <div className="flex flex-col items-center">
-                <span className="w-1.5 h-3 rounded-b-sm bg-amber-500 shadow-[0_0_6px_rgba(245,158,11,0.9)] animate-pulse" />
+                <span className="w-1.5 h-3 rounded-b-sm bg-amber-500 shadow-[0_0_6px_rgba(245,158,11,0.9)]" />
                 <span className="text-[6px] font-mono font-bold text-amber-400">L2</span>
               </div>
               <div className="flex flex-col items-center">
-                <span className="w-1.5 h-3 rounded-b-sm bg-sky-500 shadow-[0_0_6px_rgba(14,165,233,0.9)] animate-pulse" />
+                <span className="w-1.5 h-3 rounded-b-sm bg-sky-500 shadow-[0_0_6px_rgba(14,165,233,0.9)]" />
                 <span className="text-[6px] font-mono font-bold text-sky-400">L3</span>
               </div>
               <div className="flex flex-col items-center">
-                <span className="w-1.5 h-3 rounded-b-sm bg-cyan-400 shadow-[0_0_6px_rgba(6,182,212,0.9)] animate-pulse" />
+                <span className="w-1.5 h-3 rounded-b-sm bg-cyan-400 shadow-[0_0_6px_rgba(6,182,212,0.9)]" />
                 <span className="text-[6px] font-mono font-bold text-cyan-300">N</span>
               </div>
             </div>
@@ -176,17 +176,17 @@ export function SimpleElectricPanel({ children }: SimpleElectricPanelProps) {
             <span className="text-[11px] font-mono text-[var(--table-header-color)]">Phase:</span>
             {/* L1 */}
             <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.9)] animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.9)]" />
               <span className="text-[10px] font-mono font-bold text-red-600 dark:text-red-400">L1</span>
             </div>
             {/* L2 */}
             <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.9)] animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.9)]" />
               <span className="text-[10px] font-mono font-bold text-amber-600 dark:text-amber-400">L2</span>
             </div>
             {/* L3 */}
             <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.9)] animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.9)]" />
               <span className="text-[10px] font-mono font-bold text-sky-600 dark:text-sky-400">L3</span>
             </div>
           </div>

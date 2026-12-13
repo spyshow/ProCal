@@ -292,19 +292,19 @@ export function PricingSection() {
 
             <div className="flex items-center gap-1 px-2 py-0.5 mt-1 rounded bg-slate-950/80 border border-slate-800 shadow-inner">
               <div className="flex items-center gap-1">
-                <span className="w-2 h-3 rounded-t-sm bg-red-600 shadow-[0_0_8px_rgba(239,68,68,0.9)] animate-pulse" />
+                <span className="w-2 h-3 rounded-t-sm bg-red-600 shadow-[0_0_8px_rgba(239,68,68,0.9)]" />
                 <span className="text-[7px] font-mono font-bold text-red-400">L1</span>
               </div>
               <div className="flex items-center gap-1">
-                <span className="w-2 h-3 rounded-t-sm bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.9)] animate-pulse" />
+                <span className="w-2 h-3 rounded-t-sm bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.9)]" />
                 <span className="text-[7px] font-mono font-bold text-amber-400">L2</span>
               </div>
               <div className="flex items-center gap-1">
-                <span className="w-2 h-3 rounded-t-sm bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.9)] animate-pulse" />
+                <span className="w-2 h-3 rounded-t-sm bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.9)]" />
                 <span className="text-[7px] font-mono font-bold text-sky-400">L3</span>
               </div>
               <div className="flex items-center gap-1">
-                <span className="w-2 h-3 rounded-t-sm bg-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.9)] animate-pulse" />
+                <span className="w-2 h-3 rounded-t-sm bg-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.9)]" />
                 <span className="text-[7px] font-mono font-bold text-cyan-300">N</span>
               </div>
             </div>
@@ -348,7 +348,7 @@ export function PricingSection() {
           </div>
 
           <div className="flex items-center gap-2 text-[var(--table-header-color)] font-mono text-xs">
-            <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+            <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
             <span className="font-medium text-[var(--foreground-color)]">Save up to 49% per project • Valid 24 months</span>
           </div>
         </div>
@@ -405,7 +405,7 @@ export function PricingSection() {
                       <div className="absolute -inset-0.5 rounded-2xl bg-gradient-to-r from-orange-500 via-amber-400 to-orange-600 opacity-25 dark:opacity-60 blur-md pointer-events-none" />
                     )}
                     <Card
-                      className={`relative flex-1 flex flex-col rounded-2xl shadow-xl transition-all ${
+                      className={`relative flex-1 flex flex-col rounded-2xl shadow-xl transition-colors ${
                         pack.featured
                           ? 'border-2 border-orange-500 bg-[var(--card-bg)] shadow-[0_0_35px_rgba(234,88,12,0.18)] ring-1 ring-orange-500/30'
                           : `border-[var(--border-color)] bg-[var(--card-bg)] backdrop-blur-md ${a.borderHover}`
@@ -475,7 +475,7 @@ export function PricingSection() {
                       </CardContent>
 
                       <CardFooter className="pt-4 border-t border-[var(--border-color)]">
-                        <Link href={`/billing?credits=${pack.credits}`} className="w-full">
+                        <Link href={`/billing?credits=${pack.credits}`} prefetch={false} className="w-full">
                           <Button
                             variant={a.ctaVariant}
                             className={`w-full gap-2 text-xs font-semibold ${
@@ -484,7 +484,10 @@ export function PricingSection() {
                                 : 'border-[var(--border-color)] hover:bg-[var(--card-bg-subtle)] text-[var(--foreground-color)]'
                             }`}
                           >
-                            <span>{pack.cta}</span>
+                            <span>
+                              {pack.cta}
+                              <span className="sr-only"> ({pack.name})</span>
+                            </span>
                             <Arrow className="w-4 h-4" />
                           </Button>
                         </Link>
@@ -497,7 +500,7 @@ export function PricingSection() {
 
             {/* Free Engineering Calculators — Zero-Login Exploration Strip */}
             <motion.div whileHover={{ y: -2, transition: { duration: 0.2 } }} className="mt-8">
-              <Card className="rounded-2xl border-[var(--border-color)] bg-[var(--card-bg)] backdrop-blur-md hover:border-orange-500/40 transition-all shadow-md">
+              <Card className="rounded-2xl border-[var(--border-color)] bg-[var(--card-bg)] backdrop-blur-md hover:border-orange-500/40 transition-colors shadow-md">
                 <CardContent className="py-5">
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
                     <div className="flex items-start gap-4 min-w-0">
@@ -526,7 +529,7 @@ export function PricingSection() {
                     </div>
 
                     <div className="flex items-center gap-3 shrink-0">
-                      <Link href="/tools">
+                      <Link href="/tools" prefetch={false}>
                         <Button variant="outline" className="gap-2 text-xs font-semibold border-[var(--border-color)] hover:bg-[var(--card-bg-subtle)] text-[var(--foreground-color)]">
                           <span>{t('pricing.freeToolsBanner.cta', 'Open Free Calculators')}</span>
                           <Arrow className="w-4 h-4" />
@@ -644,7 +647,7 @@ export function PricingSection() {
                   return (
                     <div
                       key={item.q}
-                      className={`rounded-2xl border transition-all ${
+                      className={`rounded-2xl border transition-colors ${
                         isOpen
                           ? 'border-orange-500/50 bg-[var(--card-bg)] shadow-md'
                           : 'border-[var(--border-color)] bg-[var(--card-bg)]/80 hover:border-orange-500/30'
@@ -689,12 +692,12 @@ export function PricingSection() {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-center gap-3 shrink-0">
-                  <Link href="/billing?credits=1">
+                  <Link href="/billing?credits=1" prefetch={false}>
                     <Button variant="outline" className="gap-2 text-xs font-semibold border-[var(--border-color)] bg-[var(--card-bg)] hover:bg-[var(--card-bg-subtle)] text-[var(--foreground-color)]">
                       <span>{t('pricing.ctaBanner.primaryCta', 'Buy 1 credit for $49')}</span>
                     </Button>
                   </Link>
-                  <Link href="/billing?credits=3">
+                  <Link href="/billing?credits=3" prefetch={false}>
                     <Button variant="glow" className="gap-2 text-xs font-semibold">
                       <span>{t('pricing.ctaBanner.secondaryCta', 'Buy the 3-project pack')}</span>
                       <Arrow className="w-4 h-4" />
@@ -735,7 +738,7 @@ export function PricingSection() {
                 <div>
                   <div className="font-bold text-[var(--foreground-color)]">{t('pricing.reassurance.r4Title', 'Need Custom Help?')}</div>
                   <div className="text-[11px] text-[var(--table-header-color)]">
-                    <Link href="/contact" className="text-amber-600 dark:text-amber-400 hover:underline">
+                    <Link href="/contact" prefetch={false} className="text-amber-600 dark:text-amber-400 hover:underline">
                       {t('pricing.reassurance.r4Link', 'Contact Engineering Team')}
                     </Link>
                   </div>

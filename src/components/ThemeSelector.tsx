@@ -142,7 +142,7 @@ export function ThemeSelector({
         <button
           type="button"
           onClick={() => setIsOpen((prev) => !prev)}
-          aria-label={t('theme.title', 'Appearance & Theme')}
+          aria-label={`${t('theme.title', 'Appearance & Theme')}: ${current.short}`}
           aria-haspopup="listbox"
           aria-expanded={isOpen}
           className={cn(

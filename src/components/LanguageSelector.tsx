@@ -189,7 +189,7 @@ export function LanguageSelector({
         <button
           type="button"
           onClick={() => setIsOpen((prev) => !prev)}
-          aria-label={t('common.switchLanguage', 'Switch Language')}
+          aria-label={`${t('common.switchLanguage', 'Switch Language')}: ${current.label} (${current.short})`}
           aria-haspopup="listbox"
           aria-expanded={isOpen}
           className={cn(
@@ -254,7 +254,7 @@ export function LanguageSelector({
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        aria-label={t('common.switchLanguage', 'Switch Language')}
+        aria-label={`${t('common.switchLanguage', 'Switch Language')}: ${current.label} (${current.short})`}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         className={cn(

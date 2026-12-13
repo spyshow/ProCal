@@ -6,6 +6,7 @@ export function NyyCablePathway() {
   const [pathStr, setPathStr] = useState<string>('');
   const [svgDimensions, setSvgDimensions] = useState({ width: 1400, height: 3000 });
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [showParticles, setShowParticles] = useState(false);
   const animFrameRef = useRef<number | null>(null);
 
   const updateCoordinates = useCallback(() => {
@@ -75,13 +76,23 @@ export function NyyCablePathway() {
       animFrameRef.current = requestAnimationFrame(updateCoordinates);
     };
 
+    const handleScroll = () => {
+      const prefersReducedMotion =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!prefersReducedMotion) {
+        setShowParticles(true);
+      }
+      handleScrollOrResize();
+    };
+
     window.addEventListener('resize', handleScrollOrResize, { passive: true });
-    window.addEventListener('scroll', handleScrollOrResize, { passive: true });
+    window.addEventListener('scroll', handleScroll, { passive: true });
 
     return () => {
       clearTimeout(initTimer);
       window.removeEventListener('resize', handleScrollOrResize);
-      window.removeEventListener('scroll', handleScrollOrResize);
+      window.removeEventListener('scroll', handleScroll);
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
   }, [updateCoordinates]);
@@ -195,7 +206,7 @@ export function NyyCablePathway() {
           pathLength="100"
           strokeDasharray="100"
           strokeDashoffset={Math.max(0, 100 * (1 - scrollProgress))}
-          className="transition-all duration-75 ease-out"
+          className="transition-opacity duration-75 ease-out"
         />
 
         {/* Inner High-Intensity Amber Filament */}
@@ -208,19 +219,23 @@ export function NyyCablePathway() {
           pathLength="100"
           strokeDasharray="100"
           strokeDashoffset={Math.max(0, 100 * (1 - scrollProgress))}
-          className="transition-all duration-75 ease-out"
+          className="transition-opacity duration-75 ease-out"
         />
 
         {/* Continuous Ambient Phase Particles (🔴 L1, 🟡 L2, 🔵 L3) */}
-        <circle r="2.8" fill="#ef4444" filter="url(#nyyNeonGlow)">
-          <animateMotion path={pathStr} dur="3.6s" repeatCount="indefinite" />
-        </circle>
-        <circle r="2.8" fill="#f59e0b" filter="url(#nyyNeonGlow)">
-          <animateMotion path={pathStr} dur="4.0s" repeatCount="indefinite" />
-        </circle>
-        <circle r="2.8" fill="#0ea5e9" filter="url(#nyyNeonGlow)">
-          <animateMotion path={pathStr} dur="3.8s" repeatCount="indefinite" />
-        </circle>
+        {showParticles && (
+          <>
+            <circle r="2.8" fill="#ef4444" filter="url(#nyyNeonGlow)">
+              <animateMotion path={pathStr} dur="3.6s" repeatCount="indefinite" />
+            </circle>
+            <circle r="2.8" fill="#f59e0b" filter="url(#nyyNeonGlow)">
+              <animateMotion path={pathStr} dur="4.0s" repeatCount="indefinite" />
+            </circle>
+            <circle r="2.8" fill="#0ea5e9" filter="url(#nyyNeonGlow)">
+              <animateMotion path={pathStr} dur="3.8s" repeatCount="indefinite" />
+            </circle>
+          </>
+        )}
       </svg>
     </div>
   );

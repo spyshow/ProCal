@@ -80,12 +80,12 @@ export default function MDBScheduleTable({
       return m ? parseInt(m[1], 10) : 0;
     };
 
-    const currentToKw = (current: number, isThreePhase: boolean = true, pf: number = project.powerFactor) =>
+    const currentToKva = (current: number, isThreePhase: boolean = true) =>
       isThreePhase
-        ? (Math.sqrt(3) * (project.voltage / 1000) * current * pf)
-        : ((project.voltage / Math.sqrt(3) / 1000) * current * pf);
+        ? (Math.sqrt(3) * (project.voltage / 1000) * current)
+        : ((project.voltage / Math.sqrt(3) / 1000) * current);
 
-    // Main incomer row: demand uses building total demand kW directly from balance
+    // Main incomer row: demand uses building total demand kVA directly from balance
     const allBldgItems = [
       ...bldg.floorDesigns.flatMap((fd) => fd.items),
       ...(bldg.buildingLoads ?? []),
@@ -101,7 +101,7 @@ export default function MDBScheduleTable({
       type: mainIncomerSettings.category ?? (mainBreakerIn >= 630 ? 'ACB' : 'MCCB'),
       category: 'ACB',
       breakingCapacityKa: 65,
-      demand: bldgBalance.totalKw,
+      demand: bldgBalance.totalKva,
       current: mainIncomerCurrent,
       breaker: `${mainBreakerIn}A`,
       cable: mainParallelRuns > 1
@@ -122,12 +122,12 @@ export default function MDBScheduleTable({
         floor,
         feeder: f.name,
         type: f.type,
-        demand: currentToKw(f.current, f.isThreePhase, project.powerFactor),
+        demand: f.demandKva ?? currentToKva(f.current, f.isThreePhase),
         current: f.current,
         breaker: `${f.breakerSize}A`,
         cable: f.formattedCableSize ?? (f.cableSize ? `${f.cableSize} mm²` : '—'),
         cableIz: f.cableIz,
-        powerFactor: project.powerFactor,
+        powerFactor: f.powerFactor ?? project.powerFactor,
         isThreePhase: f.isThreePhase,
         upsizeReason: f.upsizeReason,
         isSubPanel: f.type === 'SMDB',
@@ -145,12 +145,12 @@ export default function MDBScheduleTable({
           floor: floorNumber,
           feeder: f.name,
           type: f.type,
-          demand: currentToKw(f.current, f.isThreePhase, project.powerFactor),
+          demand: f.demandKva ?? currentToKva(f.current, f.isThreePhase),
           current: f.current,
           breaker: `${f.breakerSize}A`,
           cable: f.formattedCableSize ?? (f.cableSize ? `${f.cableSize} mm²` : '—'),
           cableIz: f.cableIz,
-          powerFactor: project.powerFactor,
+          powerFactor: f.powerFactor ?? project.powerFactor,
           isThreePhase: f.isThreePhase,
           upsizeReason: f.upsizeReason,
           isSubPanel: false,
@@ -185,7 +185,7 @@ export default function MDBScheduleTable({
             <th className="p-2 border-r border-slate-800 text-center">Floor</th>
             <th className="p-2 border-r border-slate-800">Feeder Description</th>
             <th className="p-2 border-r border-slate-800 text-center">Type</th>
-            <th className="p-2 border-r border-slate-800 text-right">Demand (kW)</th>
+            <th className="p-2 border-r border-slate-800 text-right">Demand (kVA)</th>
             <th className="p-2 border-r border-slate-800 text-center">Current (A)</th>
             <th className="p-2 border-r border-slate-800 text-center">Protection (In)</th>
             <th className="p-2 border-r border-slate-800 text-center">Feeder Cable</th>
@@ -220,9 +220,9 @@ export default function MDBScheduleTable({
                   getTrace={() =>
                     buildDesignCurrentTrace({
                       loadName: `${row.building} - ${row.feeder}`,
-                      powerKw: row.demand,
+                      powerKva: row.demand,
                       powerFactor: row.powerFactor ?? project.powerFactor ?? 0.85,
-                      voltageV: project.voltage || 400,
+                      voltageV: row.isThreePhase ?? true ? (project.voltage || 400) : Math.round((project.voltage || 400) / Math.sqrt(3)),
                       isThreePhase: row.isThreePhase ?? true,
                       calculatedCurrentA: row.current,
                       calculationStandard: project.calculationStandard,
@@ -240,9 +240,9 @@ export default function MDBScheduleTable({
                   getTrace={() =>
                     buildDesignCurrentTrace({
                       loadName: `${row.building} - ${row.feeder}`,
-                      powerKw: row.demand,
+                      powerKva: row.demand,
                       powerFactor: row.powerFactor ?? project.powerFactor ?? 0.85,
-                      voltageV: project.voltage || 400,
+                      voltageV: row.isThreePhase ?? true ? (project.voltage || 400) : Math.round((project.voltage || 400) / Math.sqrt(3)),
                       isThreePhase: row.isThreePhase ?? true,
                       calculatedCurrentA: row.current,
                       calculationStandard: project.calculationStandard,

@@ -117,13 +117,8 @@ export function generateSLD(project: Project | SLDProject): string {
     ]) || [];
     if (allItems.length > 0) {
       const balance = phaseBalance(allItems as unknown as FloorItem[], project as unknown as Project);
-      const pf = project.powerFactor || 0.85;
-      const demandKva = balance.totalKw / pf;
-      const perPhaseKva: [number, number, number] = [
-        balance.phaseKw[0] / pf,
-        balance.phaseKw[1] / pf,
-        balance.phaseKw[2] / pf,
-      ];
+      const demandKva = balance.totalKva;
+      const perPhaseKva: [number, number, number] = balance.phaseKva;
       txKva = sizeTransformer(demandKva || 500, 1.2, perPhaseKva);
     } else {
       txKva = 1000;

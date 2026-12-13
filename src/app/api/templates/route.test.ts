@@ -118,36 +118,60 @@ describe('Template API - Room-based calculations', () => {
     });
   });
 
-  describe('Apartment Current Calculation Consistency (Issue 5)', () => {
-    it('ensures template route and floor items route calculate matching current for 1-phase and 3-phase', () => {
+  describe('Apartment Current Calculation Consistency (kVA)', () => {
+    it('ensures template route and floor items route calculate matching kVA-based current for 1-phase and 3-phase', () => {
       const voltageLL = 400;
-      const powerFactor = 0.85;
       const demandFactor = 0.4;
       const rooms = [
-        { area: 20, density: 100, hasAc: true }, // 20*100 + 12000 BTU (3516W) = 5516 W
-        { area: 15, density: 80, hasAc: false }, // 15*80 = 1200 W
+        { area: 20, density: 100, hasAc: true }, // 20*100 + 12000 BTU (3516 VA) = 5516 VA
+        { area: 15, density: 80, hasAc: false }, // 15*80 = 1200 VA
       ];
 
-      const totalConnectedLoadW = rooms.reduce(
+      const totalConnectedLoadVA = rooms.reduce(
         (sum, r) => sum + calculateRoomLoad(r.area, r.density, r.hasAc, syriaDefaults.acSizingRules),
         0
       );
-      expect(totalConnectedLoadW).toBe(6716);
+      expect(totalConnectedLoadVA).toBe(6716);
 
-      const connectedLoadKw = totalConnectedLoadW / 1000;
-      const maxDemandKw = connectedLoadKw * demandFactor;
+      const connectedLoadKva = totalConnectedLoadVA / 1000;
+      const maxDemandKva = connectedLoadKva * demandFactor;
 
-      // 1-Phase calculation: V_LN = V_LL / √3
-      const template1PhCurrent = maxDemandKw / ((voltageLL / Math.sqrt(3) / 1000) * powerFactor);
-      const floorItem1PhCurrent = maxDemandKw / (((voltageLL / 1000) / Math.sqrt(3)) * powerFactor);
+      // 1-Phase calculation from kVA: I = S / V_LN where V_LN = V_LL / √3
+      const template1PhCurrent = maxDemandKva / (voltageLL / Math.sqrt(3) / 1000);
+      const floorItem1PhCurrent = maxDemandKva / ((voltageLL / 1000) / Math.sqrt(3));
       expect(template1PhCurrent).toBeCloseTo(floorItem1PhCurrent, 4);
-      expect(parseFloat(template1PhCurrent.toFixed(2))).toBe(13.69);
+      expect(parseFloat(template1PhCurrent.toFixed(2))).toBe(11.63);
 
-      // 3-Phase calculation: √3 * V_LL
-      const template3PhCurrent = maxDemandKw / (Math.sqrt(3) * (voltageLL / 1000) * powerFactor);
-      const floorItem3PhCurrent = maxDemandKw / (Math.sqrt(3) * (voltageLL / 1000) * powerFactor);
+      // 3-Phase calculation from kVA: I = S / (√3 * V_LL)
+      const template3PhCurrent = maxDemandKva / (Math.sqrt(3) * (voltageLL / 1000));
+      const floorItem3PhCurrent = maxDemandKva / (Math.sqrt(3) * (voltageLL / 1000));
       expect(template3PhCurrent).toBeCloseTo(floorItem3PhCurrent, 4);
-      expect(parseFloat(template3PhCurrent.toFixed(2))).toBe(4.56);
+      expect(parseFloat(template3PhCurrent.toFixed(2))).toBe(3.88);
+    });
+
+    it('POST /api/templates returns sizingPreview with connectedLoadKva and kVA-based estimatedCurrentA', async () => {
+      const { POST } = await import('./route');
+      const req = new Request('http://localhost/api/templates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: 'p1',
+          name: 'Apt 26.48',
+          phases: 1,
+          rooms: [
+            { name: 'Hall', type: 'LIVING_ROOM', area: 20, loadDensity: 100, hasAc: true },
+            { name: 'Bedroom', type: 'BEDROOM', area: 15, loadDensity: 80, hasAc: false },
+          ],
+        }),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.sizingPreview.connectedLoadKva).toBeCloseTo(6.716, 3);
+      expect(json.sizingPreview.maxDemandKva).toBeCloseTo(2.6864, 3);
+      expect(json.sizingPreview.connectedLoadKw).toBeCloseTo(6.716 * 0.85, 2);
+      expect(json.sizingPreview.estimatedCurrentA).toBe(11.63);
     });
   });
 

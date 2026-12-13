@@ -258,13 +258,13 @@ describe("build-project service", () => {
         data: { credits: { decrement: 1 } },
       });
 
-      // Verify explicitLoadKva conversion: 5 kVA * 0.85 = 4250 W via bulk createMany
+      // Verify explicitLoadKva conversion: 5 kVA = 5000 VA stored directly via bulk createMany
       expect(mockDb.apartmentRoom.createMany).toHaveBeenCalledTimes(1);
       expect(mockDb.apartmentRoom.createMany).toHaveBeenCalledWith({
         data: expect.arrayContaining([
           expect.objectContaining({
             name: "Special Lab",
-            connectedLoad: 4250,
+            connectedLoad: 5000,
           }),
         ]),
       });
@@ -428,8 +428,10 @@ describe("build-project service", () => {
       const summary = await getProjectComplianceSummary("proj-1");
 
       expect(summary.projectId).toBe("proj-1");
-      expect(summary.totals.totalConnectedKw).toBe(10);
-      expect(summary.totals.totalMaxDemandKw).toBe(8);
+      expect(summary.totals.totalConnectedKva).toBe(10);
+      expect(summary.totals.totalConnectedKw).toBe(8.5);
+      expect(summary.totals.totalMaxDemandKva).toBe(8);
+      expect(summary.totals.totalMaxDemandKw).toBe(6.8);
       expect(summary.incomer.protectionRule).toBe("Ib <= Ir <= In <= Iz verified");
       expect(summary.incomer.suggestedFrameIn).toBeGreaterThan(0);
       expect(summary.phaseBalance.phaseCurrentA).toHaveLength(3);

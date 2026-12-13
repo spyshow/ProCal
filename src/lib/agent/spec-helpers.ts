@@ -42,13 +42,15 @@ export function calculateRoomParameters(
   const area = room.areaM2;
 
   if (room.explicitLoadKw != null && room.explicitLoadKw > 0) {
-    targetWatts = room.explicitLoadKw * 1000;
+    // ApartmentRoom.connectedLoad stores VA; convert explicit kW -> VA via / PF
+    targetWatts = (room.explicitLoadKw * 1000) / Math.max(0.1, powerFactor || 0.85);
     const acWatts = (room.hasAc ?? true)
       ? calculateAcWatts(area, countryDefaults.acSizingRules)
       : 0;
     loadDensity = Math.max(0, parseFloat(((targetWatts - acWatts) / area).toFixed(2)));
   } else if (room.explicitLoadKva != null && room.explicitLoadKva > 0) {
-    targetWatts = room.explicitLoadKva * 1000 * powerFactor;
+    // Room connectedLoad is stored in VA directly
+    targetWatts = room.explicitLoadKva * 1000;
     const acWatts = (room.hasAc ?? true)
       ? calculateAcWatts(area, countryDefaults.acSizingRules)
       : 0;

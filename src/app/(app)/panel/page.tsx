@@ -288,23 +288,23 @@ export default function PanelDesignerPage() {
   const activeFeeders = panelType === 'MDB' ? mdbFeeders : smdbFeedersForActive;
 
   // MDB Main calculations
-  // Total demand in kVA: sum of feeder real power (kW) divided by PF.
-  // Prefer per-phase kW when available (PR1); fall back to legacy current formula.
+  // Total demand in kVA: prefer per-phase kVA when available; fall back to
+  // apparent power from feeder current without multiplying/dividing by PF.
   const perPhaseKva: [number, number, number] = [0, 0, 0];
   const totalDemandKva = mdbFeeders.reduce((s, f) => {
     const voltageKv = project.voltage / 1000;
-    const kw = f.phaseKw
-      ? f.phaseKw[0] + f.phaseKw[1] + f.phaseKw[2]
-      : !f.isThreePhase
-        ? f.current * (voltageKv / Math.sqrt(3)) * project.powerFactor
-        : f.current * Math.sqrt(3) * voltageKv * project.powerFactor;
-    // Accumulate per-phase kVA for transformer sizing (max-winding-limited).
-    if (f.phaseKw) {
-      perPhaseKva[0] += f.phaseKw[0] / project.powerFactor;
-      perPhaseKva[1] += f.phaseKw[1] / project.powerFactor;
-      perPhaseKva[2] += f.phaseKw[2] / project.powerFactor;
+    if (f.phaseKva) {
+      perPhaseKva[0] += f.phaseKva[0];
+      perPhaseKva[1] += f.phaseKva[1];
+      perPhaseKva[2] += f.phaseKva[2];
+      return s + f.phaseKva[0] + f.phaseKva[1] + f.phaseKva[2];
     }
-    return s + kw / project.powerFactor;
+    const feederKva = f.phaseKw
+      ? (f.phaseKw[0] + f.phaseKw[1] + f.phaseKw[2]) / (f.powerFactor || project.powerFactor || 0.85)
+      : !f.isThreePhase
+        ? f.current * (voltageKv / Math.sqrt(3))
+        : f.current * Math.sqrt(3) * voltageKv;
+    return s + feederKva;
   }, 0);
   // Main Current mirrors computeFeeders: worst-loaded phase current (the
   // lumped √3 average understates an unbalanced board's loaded phase).

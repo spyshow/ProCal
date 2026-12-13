@@ -318,3 +318,113 @@ describe('CalculatorPage - Bundle hygiene (no motion-icons-react)', () => {
     expect(qaDrawerSource).not.toContain('transition-all');
   });
 });
+
+describe('CalculatorPage - kVA Unit Consistency Regression', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCanEdit = true;
+    mockProject = {
+      id: 'proj-kva',
+      name: '4-Building Residential Complex',
+      voltage: 400,
+      frequency: 50,
+      powerFactor: 0.85,
+      maxDemandFactor: 0.8,
+      apartmentTemplates: [
+        {
+          id: 'tpl-3br',
+          name: 'Standard 3BR Floor Apartment',
+          phases: 1,
+          rooms: [{ id: 'r-1', name: 'All', area: 119.5, hasAc: false, acBtu: null, loadDensity: 221.62, connectedLoad: 26484 }],
+        },
+      ],
+      loadLibraryItems: [],
+      buildings: [
+        {
+          id: 'bldg-1',
+          name: 'Building 1',
+          buildingLoads: [
+            {
+              id: 'bl-lift',
+              buildingId: 'bldg-1',
+              quantity: 1,
+              loadLibraryItem: {
+                id: 'lib-lift',
+                name: 'Passenger Lift',
+                category: 'OTHER',
+                power: 7.5,
+                voltage: 400,
+                phase: 3,
+                powerFactor: 0.85,
+                demandFactor: 1.0,
+                quantity: 1,
+                runningCurrent: 12.74,
+              },
+            },
+          ],
+          floorDesigns: [
+            {
+              id: 'fd-1',
+              floorNumber: 1,
+              name: 'F1',
+              items: [
+                {
+                  id: 'apt-1',
+                  name: 'Standard 3BR Floor Apartment - 1',
+                  type: 'APARTMENT',
+                  calculatedConnectedLoad: 26.484,
+                  calculatedMaxDemand: 13.242,
+                  calculatedCurrent: 57.34,
+                  assignedPhase: 1,
+                  apartmentTemplate: {
+                    id: 'tpl-3br',
+                    name: 'Standard 3BR Floor Apartment',
+                    phases: 1,
+                    rooms: [{ id: 'r-1', name: 'All', area: 119.5, hasAc: false, acBtu: null, loadDensity: 221.62, connectedLoad: 26484 }],
+                  },
+                },
+                {
+                  id: 'apt-2',
+                  name: 'Standard 3BR Floor Apartment - 2',
+                  type: 'APARTMENT',
+                  calculatedConnectedLoad: 26.484,
+                  calculatedMaxDemand: 13.242,
+                  calculatedCurrent: 57.34,
+                  assignedPhase: 2,
+                  apartmentTemplate: {
+                    id: 'tpl-3br',
+                    name: 'Standard 3BR Floor Apartment',
+                    phases: 1,
+                    rooms: [{ id: 'r-1', name: 'All', area: 119.5, hasAc: false, acBtu: null, loadDensity: 221.62, connectedLoad: 26484 }],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+  });
+
+  it('displays Load (kVA), Demand (kVA), and exact kVA totals without double PF division', async () => {
+    const Page = (await import('./page')).default;
+    render(<Page />);
+
+    // Building connected = 2*26.484 + 7.5/0.85 = 52.968 + 8.8235 = 61.79 -> 61.8 kVA (NOT 71.1 kVA)
+    expect(screen.getByText('61.8 kVA')).toBeInTheDocument();
+    // Building max demand = 2*13.242 + 8.8235 = 35.31 -> 35.3 kVA (shown in summary card and Total kVA card)
+    expect(screen.getAllByText('35.3 kVA').length).toBeGreaterThanOrEqual(1);
+    // Floor summary header shows 53.0 kVA connected / 26.5 kVA demand (NOT 62.3 kVA / 31.2 kVA)
+    expect(screen.getByText(/53\.0 kVA/)).toBeInTheDocument();
+    expect(screen.getByText(/26\.5 kVA/)).toBeInTheDocument();
+
+    // Expand F1 and verify table headers are kVA (not kW)
+    fireEvent.click(screen.getByText('F1'));
+    await waitFor(() => {
+      expect(screen.getByText('Load (kVA)')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Demand (kVA)')).toBeInTheDocument();
+    expect(screen.queryByText('Load (kW)')).not.toBeInTheDocument();
+    expect(screen.queryByText('Demand (kW)')).not.toBeInTheDocument();
+  });
+});

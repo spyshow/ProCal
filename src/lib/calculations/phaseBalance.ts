@@ -45,6 +45,7 @@ import {
   isThreePhaseForItem,
   pfAngleForBuildingLoad,
   pfAngleForItem,
+  pfForFloorItem,
 } from "./feeders";
 
 /** Phase index 1=L1, 2=L2, 3=L3. Stored on assignedPhase; 0-indexed internally. */
@@ -83,7 +84,9 @@ interface PhaseLoad {
   /** Per-phase current magnitude (A). For 1-phase: the full current on its
    * assigned phase. For 3-phase: the line current (same on each phase). */
   current: number;
-  /** Per-phase kW. For 1-phase: full kW on its phase. For 3-phase: kW/3. */
+  /** Per-phase apparent power (kVA). For 1-phase: full kVA on its phase. For 3-phase: kVA/3. */
+  kva: number;
+  /** Per-phase active power (kW = kVA × PF). For 1-phase: full kW on its phase. For 3-phase: kW/3. */
   kw: number;
   /** Displacement angle (radians) for the vector neutral decomposition. */
   angle: number;
@@ -96,9 +99,13 @@ interface PhaseLoad {
 export interface PhaseBalance {
   /** Per-phase current (A). [L1, L2, L3]. */
   phaseCurrent: [number, number, number];
-  /** Per-phase kW. [L1, L2, L3]. */
+  /** Per-phase apparent power (kVA). [L1, L2, L3]. */
+  phaseKva: [number, number, number];
+  /** Total apparent power (kVA) across all three phases (Σ phaseKva). */
+  totalKva: number;
+  /** Per-phase active power (kW). [L1, L2, L3]. */
   phaseKw: [number, number, number];
-  /** Total kW across all three phases (Σ phaseKw). */
+  /** Total active power (kW) across all three phases (Σ phaseKw). */
   totalKw: number;
   /** Neutral current (A) — vector method, total angle. */
   neutralCurrent: number;
@@ -171,7 +178,9 @@ function normalizeWithDecomposition(
       const totalRoomWatts = rooms.reduce((sum, r) => sum + Math.max(0, r.connectedLoad || 0), 0);
       if (totalRoomWatts > 0) {
         fixedParentAssignments.push({ id: item.id, assignedPhase: 0, phaseCount: 3 });
-        const itemKw = item.calculatedMaxDemand ?? 0;
+        const itemKva = item.calculatedMaxDemand ?? 0;
+        const itemPf = pfForFloorItem(item, project);
+        const itemKw = itemKva * itemPf;
         const itemLineCurrent = item.calculatedCurrent ?? 0;
         const itemAngle = pfAngleForItem(item, project);
 
@@ -183,6 +192,7 @@ function normalizeWithDecomposition(
             phaseCount: 1,
             // Sum of L-N branch currents on a 3-phase wye apartment equals 3 * line current at balanced split
             current: 3 * itemLineCurrent * share,
+            kva: itemKva * share,
             kw: itemKw * share,
             angle: itemAngle,
             assignedPhase: null,
@@ -223,6 +233,7 @@ export function optimizePhaseBalance(
   const { loads, fixedParentAssignments } = normalizeWithDecomposition(items, project, decompose);
 
   const phaseCurrent: [number, number, number] = [0, 0, 0];
+  const phaseKva: [number, number, number] = [0, 0, 0];
   const phaseKw: [number, number, number] = [0, 0, 0];
   let neutralX = 0;
   let neutralY = 0;
@@ -232,7 +243,7 @@ export function optimizePhaseBalance(
   const movable: PhaseLoad[] = [];
   for (const load of loads) {
     if (load.phaseCount === 3) {
-      placeThreePhase(load, phaseCurrent, phaseKw, (ox, oy) => {
+      placeThreePhase(load, phaseCurrent, phaseKva, phaseKw, (ox, oy) => {
         neutralX += ox;
         neutralY += oy;
       });
@@ -243,7 +254,7 @@ export function optimizePhaseBalance(
 
     if (!ignorePins && load.assignedPhase != null && load.assignedPhase >= 1 && load.assignedPhase <= 3) {
       const p = (load.assignedPhase - 1) as PhaseIdx;
-      placeOnePhase(load, p, phaseCurrent, phaseKw, (ox, oy) => {
+      placeOnePhase(load, p, phaseCurrent, phaseKva, phaseKw, (ox, oy) => {
         neutralX += ox;
         neutralY += oy;
       });
@@ -268,7 +279,7 @@ export function optimizePhaseBalance(
         ? ((mapped - 1) as PhaseIdx)
         : leastLoadedPhase(phaseCurrent);
     assigned[i] = phase;
-    placeOnePhase(load, phase, phaseCurrent, phaseKw, (ox, oy) => {
+    placeOnePhase(load, phase, phaseCurrent, phaseKva, phaseKw, (ox, oy) => {
       neutralX += ox;
       neutralY += oy;
     });
@@ -347,6 +358,8 @@ export function optimizePhaseBalance(
       const load = sortedMovable[i];
       phaseCurrent[from] -= load.current;
       phaseCurrent[to] += load.current;
+      phaseKva[from] -= load.kva;
+      phaseKva[to] += load.kva;
       phaseKw[from] -= load.kw;
       phaseKw[to] += load.kw;
       neutralX = neutralX - px[i][from] + px[i][to];
@@ -360,6 +373,8 @@ export function optimizePhaseBalance(
       const lj = sortedMovable[j];
       phaseCurrent[pi] += lj.current - li.current;
       phaseCurrent[pj] += li.current - lj.current;
+      phaseKva[pi] += lj.kva - li.kva;
+      phaseKva[pj] += li.kva - lj.kva;
       phaseKw[pi] += lj.kw - li.kw;
       phaseKw[pj] += li.kw - lj.kw;
       neutralX = neutralX - px[i][pi] + px[i][pj] - px[j][pj] + px[j][pi];
@@ -381,6 +396,7 @@ export function optimizePhaseBalance(
 
   return finalize(
     phaseCurrent,
+    phaseKva,
     phaseKw,
     neutralX,
     neutralY,
@@ -421,19 +437,21 @@ function fromFloorItem(item: FloorItem, project: Project): PhaseLoad {
   const isThreePhaseApt =
     item.type === "APARTMENT" && (item.apartmentTemplate?.phases ?? 1) === 3;
   const current = item.calculatedCurrent ?? 0;
-  // kW from the precomputed max-demand (already a kW figure for apartments;
-  // for library/manual items it's the demand kW). 1-phase: full kW on its
-  // phase; 3-phase: kW/3 per phase.
-  const kw = item.calculatedMaxDemand ?? 0;
+  // FloorItem.calculatedMaxDemand is apparent power (kVA). Active power (kW)
+  // is derived cleanly as S × cos(φ) so mixed boards never double-divide by PF.
+  const kva = item.calculatedMaxDemand ?? 0;
+  const pf = pfForFloorItem(item, project);
+  const kw = kva * pf;
   const angle = pfAngleForItem(item, project);
   return {
     id: item.id,
     phaseCount,
     current,
+    kva,
     kw,
     angle,
     assignedPhase: item.assignedPhase ?? null,
-    // A 3-phase apartment template is modeled as a balanced motor (kW/3), but
+    // A 3-phase apartment template is modeled as a balanced motor (kVA/3), but
     // it's really a bundle of 1-phase room circuits — flag the limitation.
     internalImbalanceNotModeled: isThreePhaseApt,
   };
@@ -442,20 +460,21 @@ function fromFloorItem(item: FloorItem, project: Project): PhaseLoad {
 function fromBuildingLoad(load: BuildingLoad): PhaseLoad {
   const phaseCount: 1 | 3 = isThreePhaseForBuildingLoad(load) ? 3 : 1;
   const lib = load.loadLibraryItem;
-  // Current from power×quantity, exactly as feeders.ts does (eng-review §D5:
-  // consume calculatedCurrent for FloorItem; for BuildingLoad there is no
-  // stored current, so derive from lib.power×quantity here).
-  const totalKw = (lib?.power ?? 0) * load.quantity;
+  // BuildingLoad nameplate power is active power (kW). Convert once at the
+  // boundary to apparent power (kVA = kW / PF) for uniform kVA distribution math.
+  const totalKw = (lib?.power ?? 0) * (load.quantity ?? 1);
   const voltageKv = (lib?.voltage ?? 230) / 1000;
   const pf = lib?.powerFactor ?? 1;
+  const totalKva = pf > 0 ? totalKw / pf : totalKw;
   const current =
     phaseCount === 3
-      ? totalKw / (Math.sqrt(3) * voltageKv * pf)
-      : totalKw / (voltageKv * pf);
+      ? totalKva / (Math.sqrt(3) * voltageKv)
+      : totalKva / voltageKv;
   return {
     id: load.id,
     phaseCount,
     current,
+    kva: totalKva,
     kw: totalKw,
     angle: pfAngleForBuildingLoad(load),
     assignedPhase: load.assignedPhase ?? null,
@@ -471,6 +490,7 @@ function fromBuildingLoad(load: BuildingLoad): PhaseLoad {
 
 function compute(loads: PhaseLoad[], project: Project, buildingPhaseMap?: Map<string, number>): PhaseBalance {
   const phaseCurrent: [number, number, number] = [0, 0, 0];
+  const phaseKva: [number, number, number] = [0, 0, 0];
   const phaseKw: [number, number, number] = [0, 0, 0];
   // Per-item phasor accumulators for the vector neutral current (eng-review
   // §D3): we carry each load's own displacement angle through the sum, so the
@@ -482,11 +502,11 @@ function compute(loads: PhaseLoad[], project: Project, buildingPhaseMap?: Map<st
   let internalImbalanceNotModeled = false;
 
   // First pass: honor persisted/manual assignments for 1-phase loads and place
-  // all 3-phase loads (kW/3, same line current on each of L1/L2/L3).
+  // all 3-phase loads (kVA/3, same line current on each of L1/L2/L3).
   const toAutoAssign: PhaseLoad[] = [];
   for (const load of loads) {
     if (load.phaseCount === 3) {
-      placeThreePhase(load, phaseCurrent, phaseKw, (ox, oy) => {
+      placeThreePhase(load, phaseCurrent, phaseKva, phaseKw, (ox, oy) => {
         neutralX += ox;
         neutralY += oy;
       });
@@ -496,7 +516,7 @@ function compute(loads: PhaseLoad[], project: Project, buildingPhaseMap?: Map<st
     }
     if (load.assignedPhase != null && load.assignedPhase >= 1 && load.assignedPhase <= 3) {
       const phase = (load.assignedPhase - 1) as PhaseIdx;
-      placeOnePhase(load, phase, phaseCurrent, phaseKw, (ox, oy) => {
+      placeOnePhase(load, phase, phaseCurrent, phaseKva, phaseKw, (ox, oy) => {
         neutralX += ox;
         neutralY += oy;
       });
@@ -523,7 +543,7 @@ function compute(loads: PhaseLoad[], project: Project, buildingPhaseMap?: Map<st
       // Round-robin: assign to least-loaded phase
       phase = leastLoadedPhase(phaseCurrent);
     }
-    placeOnePhase(load, phase, phaseCurrent, phaseKw, (ox, oy) => {
+    placeOnePhase(load, phase, phaseCurrent, phaseKva, phaseKw, (ox, oy) => {
       neutralX += ox;
       neutralY += oy;
     });
@@ -532,6 +552,7 @@ function compute(loads: PhaseLoad[], project: Project, buildingPhaseMap?: Map<st
 
   return finalize(
     phaseCurrent,
+    phaseKva,
     phaseKw,
     neutralX,
     neutralY,
@@ -547,15 +568,17 @@ type NeutralAccum = (ox: number, oy: number) => void;
 function placeThreePhase(
   load: PhaseLoad,
   phaseCurrent: [number, number, number],
+  phaseKva: [number, number, number],
   phaseKw: [number, number, number],
   addNeutral: NeutralAccum
 ): void {
   // A balanced 3-phase load draws the same line current on each phase and
-  // contributes kW/3 to each phase. Its three line currents at 0°/−120°/+120°
-  // (each with the load's displacement) sum to ~0 in the neutral when the
-  // per-phase currents are equal — the 120° cancellation.
+  // contributes kVA/3 (and kW/3) to each phase. Its three line currents at
+  // 0°/−120°/+120° (each with the load's displacement) sum to ~0 in the
+  // neutral when the per-phase currents are equal — the 120° cancellation.
   for (let p = 0; p < 3; p++) {
     phaseCurrent[p] += load.current;
+    phaseKva[p] += load.kva / 3;
     phaseKw[p] += load.kw / 3;
     const totalAngle = PHASE_OFFSET_RAD[p] - load.angle;
     addNeutral(load.current * Math.cos(totalAngle), load.current * Math.sin(totalAngle));
@@ -566,10 +589,12 @@ function placeOnePhase(
   load: PhaseLoad,
   phase: PhaseIdx,
   phaseCurrent: [number, number, number],
+  phaseKva: [number, number, number],
   phaseKw: [number, number, number],
   addNeutral: NeutralAccum
 ): void {
   phaseCurrent[phase] += load.current;
+  phaseKva[phase] += load.kva;
   phaseKw[phase] += load.kw;
   const totalAngle = PHASE_OFFSET_RAD[phase] - load.angle;
   addNeutral(load.current * Math.cos(totalAngle), load.current * Math.sin(totalAngle));
@@ -593,6 +618,7 @@ function leastLoadedPhase(phaseCurrent: [number, number, number]): PhaseIdx {
 
 function finalize(
   phaseCurrent: [number, number, number],
+  phaseKva: [number, number, number],
   phaseKw: [number, number, number],
   neutralX: number,
   neutralY: number,
@@ -600,6 +626,7 @@ function finalize(
   assignments: PhaseBalance["assignments"],
   internalImbalanceNotModeled: boolean
 ): PhaseBalance {
+  const totalKva = phaseKva[0] + phaseKva[1] + phaseKva[2];
   const totalKw = phaseKw[0] + phaseKw[1] + phaseKw[2];
   const neutralCurrent = Math.sqrt(neutralX * neutralX + neutralY * neutralY);
   const maxPhaseCurrent = Math.max(phaseCurrent[0], phaseCurrent[1], phaseCurrent[2]);
@@ -611,6 +638,8 @@ function finalize(
 
   return {
     phaseCurrent,
+    phaseKva,
+    totalKva,
     phaseKw,
     totalKw,
     neutralCurrent,

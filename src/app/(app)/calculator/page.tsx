@@ -29,6 +29,7 @@ import InfoTooltip from '@/components/InfoTooltip';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import type { FloorItem, FloorDesign, Building, Project } from '@/types';
 import { phaseBalance } from '@/lib/calculations/phaseBalance';
+import { pfForFloorItem } from '@/lib/calculations/feeders';
 import WorkflowStepper from '@/components/layout/WorkflowStepper';
 import { AccessRestricted } from '@/components/AccessRestricted';
 import { ReadOnlyBanner } from '@/components/ReadOnlyBanner';
@@ -404,7 +405,8 @@ function CalculatorContent() {
     : null;
   const sortedFloors = bldg ? [...bldg.floorDesigns].sort((a, b) => a.floorNumber - b.floorNumber) : [];
 
-  // Detect stale apartment calculations: compare template room loads with stored values.
+  // Detect stale apartment calculations: compare template room loads (kVA) and
+  // stored currents (kVA-based, without double PF division) with stored values.
   const needsRecalculation = project
     ? project.buildings.some((b) =>
         b.floorDesigns.some((fd) =>
@@ -413,7 +415,13 @@ function CalculatorContent() {
             const expectedLoad = item.apartmentTemplate.rooms.reduce(
               (sum, r) => sum + r.connectedLoad, 0
             ) / 1000;
-            return Math.abs(expectedLoad - item.calculatedConnectedLoad) > 0.01;
+            if (Math.abs(expectedLoad - item.calculatedConnectedLoad) > 0.01) return true;
+            const voltageKv = (project.voltage || 400) / 1000;
+            const is3Ph = item.apartmentTemplate.phases === 3;
+            const expectedCurrent = is3Ph
+              ? (item.calculatedMaxDemand || 0) / (Math.sqrt(3) * voltageKv)
+              : (item.calculatedMaxDemand || 0) / (voltageKv / Math.sqrt(3));
+            return Math.abs(expectedCurrent - item.calculatedCurrent) > 0.5;
           })
         )
       )
@@ -437,22 +445,26 @@ function CalculatorContent() {
       .map((a) => [a.id, a.assignedPhase])
   );
 
-  // Summary totals (active power kW and apparent power kVA)
+  // Summary totals (apparent power kVA primary, active power kW derived via PF)
   const calcPf = project?.powerFactor || 0.85;
-  const totalConnectedLoadKw = bldg
+  const totalConnectedKva = bldg
     ? sortedFloors.reduce(
         (sum, fd) => sum + fd.items.reduce((s, i) => s + (i.calculatedConnectedLoad || 0), 0),
         0
-      ) + (bldg.buildingLoads ?? []).reduce((sum, bl) => sum + (bl.loadLibraryItem?.power ?? 0) * bl.quantity, 0)
+      ) + (bldg.buildingLoads ?? []).reduce((sum, bl) => {
+        const blPf = bl.loadLibraryItem?.powerFactor || calcPf;
+        return sum + ((bl.loadLibraryItem?.power ?? 0) * bl.quantity) / blPf;
+      }, 0)
     : 0;
-  const totalMaxDemandKw = bldg
+  const totalConnectedLoadKw = bldg && project
     ? sortedFloors.reduce(
-        (sum, fd) => sum + fd.items.reduce((s, i) => s + (i.calculatedMaxDemand || 0), 0),
+        (sum, fd) =>
+          sum + fd.items.reduce((s, i) => s + (i.calculatedConnectedLoad || 0) * pfForFloorItem(i, project), 0),
         0
       ) + (bldg.buildingLoads ?? []).reduce((sum, bl) => sum + (bl.loadLibraryItem?.power ?? 0) * bl.quantity, 0)
     : 0;
-  const totalConnectedKva = totalConnectedLoadKw / calcPf;
-  const totalMaxDemandKva = totalMaxDemandKw / calcPf;
+  const totalMaxDemandKva = buildingBalance?.totalKva ?? 0;
+  const totalMaxDemandKw = buildingBalance?.totalKw ?? 0;
   // Building mechanical loads (elevators, fire/booster pumps) carry no inter-load
   // diversity — worst case they run together — so no demandFactor here. This keeps
   // Max Demand consistent with the per-phase current (phaseBalance also omits it).
@@ -661,12 +673,12 @@ function CalculatorContent() {
         </div>
         <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5">
           {[
-            { label: `L1 (${project.calculationStandard || 'IEC'})`, value: `${buildingBalance.phaseCurrent[0].toFixed(1)} A`, sub: `${buildingBalance.phaseKw[0].toFixed(1)} kW`, color: 'text-orange-600 dark:text-orange-400' },
-            { label: 'L2', value: `${buildingBalance.phaseCurrent[1].toFixed(1)} A`, sub: `${buildingBalance.phaseKw[1].toFixed(1)} kW`, color: 'text-orange-600 dark:text-orange-400' },
-            { label: 'L3', value: `${buildingBalance.phaseCurrent[2].toFixed(1)} A`, sub: `${buildingBalance.phaseKw[2].toFixed(1)} kW`, color: 'text-orange-600 dark:text-orange-400' },
+            { label: `L1 (${project.calculationStandard || 'IEC'})`, value: `${buildingBalance.phaseCurrent[0].toFixed(1)} A`, sub: `${buildingBalance.phaseKva[0].toFixed(1)} kVA`, color: 'text-orange-600 dark:text-orange-400' },
+            { label: 'L2', value: `${buildingBalance.phaseCurrent[1].toFixed(1)} A`, sub: `${buildingBalance.phaseKva[1].toFixed(1)} kVA`, color: 'text-orange-600 dark:text-orange-400' },
+            { label: 'L3', value: `${buildingBalance.phaseCurrent[2].toFixed(1)} A`, sub: `${buildingBalance.phaseKva[2].toFixed(1)} kVA`, color: 'text-orange-600 dark:text-orange-400' },
             { label: t('calculator.neutral', 'Neutral'), value: `${buildingBalance.neutralCurrent.toFixed(1)} A`, sub: buildingBalance.neutralOversized ? t('calculator.over2xMax', 'over 2×max') : t('calculator.ok', 'ok'), color: 'text-amber-600 dark:text-amber-400' },
             { label: t('calculator.unbalance', 'Unbalance'), value: `${buildingBalance.unbalancePct.toFixed(1)}%`, sub: `${t('calculator.limit', 'limit')} ${buildingBalance.unbalanceLimitPct}%`, color: 'text-[var(--foreground-color,#f8fafc)]' },
-            { label: t('calculator.totalKw', 'Total Power'), value: `${buildingBalance.totalKw.toFixed(1)} kW`, sub: `max ${buildingBalance.maxPhaseCurrent.toFixed(0)} A`, color: 'text-sky-600 dark:text-sky-400' },
+            { label: t('calculator.totalKva', 'Total kVA'), value: `${buildingBalance.totalKva.toFixed(1)} kVA`, sub: `${buildingBalance.totalKw.toFixed(1)} kW · max ${buildingBalance.maxPhaseCurrent.toFixed(0)} A`, color: 'text-sky-600 dark:text-sky-400' },
           ].map(({ label, value, sub, color }) => (
             <div key={label} className="rounded-xl border border-[var(--border-color-subtle,var(--border-color,#1f2937))] bg-[var(--card-bg-subtle,rgba(17,24,39,0.5))] p-3.5 transition-colors hover:border-orange-500/40 shadow-xs">
               <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--table-header-color,#64748b)]">{label}</p>
@@ -701,10 +713,12 @@ function CalculatorContent() {
             </span>
             <div className="flex-1" />
             <span className="text-xs font-mono text-[var(--foreground-color,#f8fafc)] font-medium">
-              {(
-                (bldg.buildingLoads.reduce((s, bl) => s + (bl.loadLibraryItem?.power ?? 0) * bl.quantity, 0)) /
-                calcPf
-              ).toFixed(1)}{' '}
+              {bldg.buildingLoads
+                .reduce((s, bl) => {
+                  const blPf = bl.loadLibraryItem?.powerFactor || calcPf;
+                  return s + ((bl.loadLibraryItem?.power ?? 0) * bl.quantity) / blPf;
+                }, 0)
+                .toFixed(1)}{' '}
               kVA{' '}
               <span className="text-[11px] text-[var(--table-header-color,#64748b)] font-normal">
                 (
@@ -717,18 +731,23 @@ function CalculatorContent() {
           </div>
           {expandedBuildingLoads && (
             <div className="border-t border-[var(--border-color,#1f2937)] p-3.5 space-y-1.5 bg-[var(--card-bg-subtle,rgba(17,24,39,0.4))]">
-              {bldg.buildingLoads.map((bl) => (
+              {bldg.buildingLoads.map((bl) => {
+                const blPf = bl.loadLibraryItem?.powerFactor || calcPf;
+                const unitKva = (bl.loadLibraryItem?.power ?? 0) / blPf;
+                const totalLoadKw = (bl.loadLibraryItem?.power ?? 0) * bl.quantity;
+                return (
                 <div key={bl.id} className="flex justify-between text-xs text-[var(--foreground-color,#f8fafc)]">
                   <span>
                     {bl.loadLibraryItem?.name ?? '(deleted)'}
                     {bl.loadLibraryItem?.category ? ` — ${bl.loadLibraryItem.category}` : ''}
                   </span>
                   <span className="font-mono font-medium">
-                    {bl.quantity} × {(((bl.loadLibraryItem?.power ?? 0) * bl.quantity) / calcPf).toFixed(1)} kVA{' '}
-                    <span className="text-[var(--table-header-color,#64748b)] text-[11px]">({((bl.loadLibraryItem?.power ?? 0) * bl.quantity).toFixed(1)} kW)</span>
+                    {bl.quantity} × {unitKva.toFixed(1)} kVA{' '}
+                    <span className="text-[var(--table-header-color,#64748b)] text-[11px]">({totalLoadKw.toFixed(1)} kW)</span>
                   </span>
                 </div>
-              ))}
+                );
+              })}
               <p className="text-[11px] text-[var(--table-header-color,#64748b)] pt-1">
                 {t('calculator.attachBuildingLoadsHint', 'Attach building loads from the Buildings page.')}
               </p>
@@ -741,9 +760,11 @@ function CalculatorContent() {
       <div data-tour="calc-floors" className="space-y-2.5">
         {sortedFloors.map((fd) => {
           const expanded = expandedFloor === fd.id;
-          const floorConnected = fd.items.reduce((s, i) => s + (i.calculatedConnectedLoad || 0), 0);
-          const floorDemand = fd.items.reduce((s, i) => s + (i.calculatedMaxDemand || 0), 0);
+          const floorConnectedKva = fd.items.reduce((s, i) => s + (i.calculatedConnectedLoad || 0), 0);
+          const floorDemandKva = fd.items.reduce((s, i) => s + (i.calculatedMaxDemand || 0), 0);
+          const floorConnectedKw = fd.items.reduce((s, i) => s + (i.calculatedConnectedLoad || 0) * pfForFloorItem(i, project), 0);
           const floorBalance = phaseBalance(fd.items, project, buildingPhaseMap);
+          const floorDemandKw = floorBalance.totalKw;
 
           return (
             <div
@@ -771,10 +792,10 @@ function CalculatorContent() {
                   </span>
                 </div>
                 <span className="text-xs font-mono text-[var(--foreground-color,#f8fafc)] font-medium">
-                  {(floorConnected / calcPf).toFixed(1)} kVA{' '}
-                  <span className="text-[10px] text-[var(--table-header-color,#64748b)] font-normal">({floorConnected.toFixed(1)} kW)</span> /{' '}
-                  {(floorDemand / calcPf).toFixed(1)} kVA{' '}
-                  <span className="text-[10px] text-[var(--table-header-color,#64748b)] font-normal">({floorDemand.toFixed(1)} kW)</span>{' '}
+                  {floorConnectedKva.toFixed(1)} kVA{' '}
+                  <span className="text-[10px] text-[var(--table-header-color,#64748b)] font-normal">({floorConnectedKw.toFixed(1)} kW)</span> /{' '}
+                  {floorDemandKva.toFixed(1)} kVA{' '}
+                  <span className="text-[10px] text-[var(--table-header-color,#64748b)] font-normal">({floorDemandKw.toFixed(1)} kW)</span>{' '}
                   <span className="text-[var(--table-header-color,#64748b)]">{t('riser.demand', 'demand')}</span>
                 </span>
                 <span className="text-[11px] font-mono text-[var(--table-header-color,#64748b)] hidden sm:inline">
@@ -798,8 +819,8 @@ function CalculatorContent() {
                           <th className="text-center">{t('common.name', 'Name')}</th>
                           <th className="text-center">{t('calculator.phase', 'Phase')}</th>
                           <th className="text-center">{t('calculator.assigned', 'Assigned')}</th>
-                          <th className="text-center">{t('calculator.loadKw', 'Load (kW)')}</th>
-                          <th className="text-center">{t('calculator.demandKw', 'Demand (kW)')}</th>
+                          <th className="text-center">{t('calculator.loadKva', 'Load (kVA)')}</th>
+                          <th className="text-center">{t('calculator.demandKva', 'Demand (kVA)')}</th>
                           <th className="text-center">{t('cableSchedule.current', 'Current (A)')}</th>
                           <th className="text-center"><span className="sr-only">{t('common.actions', 'Actions')}</span></th>
                         </tr>
@@ -879,8 +900,8 @@ function CalculatorContent() {
                                   getTrace={() =>
                                     buildDesignCurrentTrace({
                                       loadName: `${item.name} (Connected)`,
-                                      powerKw: item.calculatedConnectedLoad,
-                                      powerFactor: project?.powerFactor || 0.85,
+                                      powerKva: item.calculatedConnectedLoad,
+                                      powerFactor: pfForFloorItem(item, project),
                                       voltageV: isThreePhase ? (project?.voltage || 400) : Math.round((project?.voltage || 400) / Math.sqrt(3)),
                                       isThreePhase: isThreePhase || itemPhaseCount === 3,
                                       calculatedCurrentA: item.calculatedCurrent,
@@ -896,8 +917,8 @@ function CalculatorContent() {
                                   getTrace={() =>
                                     buildDesignCurrentTrace({
                                       loadName: `${item.name} (Demand)`,
-                                      powerKw: item.calculatedMaxDemand,
-                                      powerFactor: project?.powerFactor || 0.85,
+                                      powerKva: item.calculatedMaxDemand,
+                                      powerFactor: pfForFloorItem(item, project),
                                       voltageV: isThreePhase ? (project?.voltage || 400) : Math.round((project?.voltage || 400) / Math.sqrt(3)),
                                       isThreePhase: isThreePhase || itemPhaseCount === 3,
                                       demandFactor: item.calculatedConnectedLoad > 0 ? item.calculatedMaxDemand / item.calculatedConnectedLoad : 1.0,
@@ -914,8 +935,8 @@ function CalculatorContent() {
                                   getTrace={() =>
                                     buildDesignCurrentTrace({
                                       loadName: item.name,
-                                      powerKw: item.calculatedMaxDemand,
-                                      powerFactor: project?.powerFactor || 0.85,
+                                      powerKva: item.calculatedMaxDemand,
+                                      powerFactor: pfForFloorItem(item, project),
                                       voltageV: isThreePhase ? (project?.voltage || 400) : Math.round((project?.voltage || 400) / Math.sqrt(3)),
                                       isThreePhase: isThreePhase || itemPhaseCount === 3,
                                       demandFactor: item.calculatedConnectedLoad > 0 ? item.calculatedMaxDemand / item.calculatedConnectedLoad : 1.0,

@@ -221,7 +221,8 @@ describe('phaseBalance', () => {
 
     const b = phaseBalance([motor, apt1, apt2], project);
 
-    expect(b.totalKw).toBeCloseTo(20.784 + 4.6 + 4.6, 2);
+    expect(b.totalKva).toBeCloseTo(20.784 + 4.6 + 4.6, 2);
+    expect(b.totalKw).toBeCloseTo((20.784 + 4.6 + 4.6) * 0.85, 2);
     // Motor: +30A on each phase. Apartments: LPT places them on the two
     // least-loaded phases. Pure assertions on exact L values are brittle due to
     // LPT tie-breaking; instead assert structure.
@@ -588,7 +589,8 @@ describe('phaseBalance', () => {
     ]) {
       // Both kinds contribute: first-element kind detection used to route the
       // BuildingLoad through fromFloorItem and read its current/kW as zero.
-      expect(mixed.totalKw).toBeCloseTo(26.6, 6);
+      expect(mixed.totalKva).toBeCloseTo(22 / 0.85 + 4.6, 5);
+      expect(mixed.totalKw).toBeCloseTo(22 + 4.6 * 0.85, 5);
       expect(mixed.phaseCurrent[0]).toBeCloseTo(20 + pumpCurrent, 6);
       expect(mixed.phaseCurrent[1]).toBeCloseTo(pumpCurrent, 6);
       expect(mixed.phaseCurrent[2]).toBeCloseTo(pumpCurrent, 6);

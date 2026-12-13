@@ -42,12 +42,8 @@ export default function CoverPage({
   const totalDemandKw = totalBalance.totalKw;
   const totalCurrentA = totalBalance.maxPhaseCurrent;
   const pf = project.powerFactor || 0.85;
-  const demandKva = totalDemandKw / pf;
-  const perPhaseKva: [number, number, number] = [
-    totalBalance.phaseKw[0] / pf,
-    totalBalance.phaseKw[1] / pf,
-    totalBalance.phaseKw[2] / pf,
-  ];
+  const demandKva = totalBalance.totalKva;
+  const perPhaseKva: [number, number, number] = totalBalance.phaseKva;
 
   const getBuildingTransformerKva = (bldg: Project['buildings'][number]) => {
     const bItems = [
@@ -55,12 +51,8 @@ export default function CoverPage({
       ...(bldg.buildingLoads ?? []),
     ];
     const bBal = phaseBalance(bItems as any, project as any);
-    const bDemandKva = bBal.totalKw / pf;
-    const bPerPhaseKva: [number, number, number] = [
-      bBal.phaseKw[0] / pf,
-      bBal.phaseKw[1] / pf,
-      bBal.phaseKw[2] / pf,
-    ];
+    const bDemandKva = bBal.totalKva;
+    const bPerPhaseKva: [number, number, number] = bBal.phaseKva;
     const sized = bDemandKva > 0 ? sizeTransformer(bDemandKva, 1.2, bPerPhaseKva) : 500;
     if (bldg.transformer && bldg.transformer >= bDemandKva) {
       return bldg.transformer;
@@ -244,7 +236,7 @@ export default function CoverPage({
                       {bldg.floorDesigns?.length || 0} Sub-Panels
                     </td>
                     <td className="p-1.5 text-right font-bold text-slate-900 font-mono whitespace-nowrap">
-                      {(bldgBalance.totalKw / pf).toFixed(1)} kVA{' '}
+                      {bldgBalance.totalKva.toFixed(1)} kVA{' '}
                       <span className="text-slate-600 font-normal text-[8.5px]">
                         ({bldgBalance.totalKw.toFixed(1)} kW)
                       </span>{' '}

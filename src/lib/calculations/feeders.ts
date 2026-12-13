@@ -151,6 +151,7 @@ function oneItemPhaseFields(
 ): Pick<
   PanelFeeder,
   | "phaseCurrent"
+  | "phaseKva"
   | "phaseKw"
   | "neutralCurrent"
   | "unbalancePct"
@@ -165,6 +166,7 @@ function oneItemPhaseFields(
   const b = phaseBalance([withPhase], project);
   return {
     phaseCurrent: b.phaseCurrent,
+    phaseKva: b.phaseKva,
     phaseKw: b.phaseKw,
     neutralCurrent: b.neutralCurrent,
     unbalancePct: b.unbalancePct,
@@ -545,17 +547,17 @@ function feederFromItem(
   // Project's code decides the breaker-rating catalog (NEC 240.6(A) vs IEC).
   const code = codeOf(project.calculationStandard);
   const pf = Math.max(0.1, Math.min(1, pfForFloorItem(item, project) || 0.85));
-  const connectedKw = item.calculatedConnectedLoad ?? 0;
+  const connectedKva = item.calculatedConnectedLoad ?? 0;
   // Branch protection sizes to the design load current (calculatedCurrent).
   // When calculatedCurrent is not yet populated (e.g. before first recalculation),
-  // derive from connected load.
+  // derive directly from connected apparent load (kVA) without dividing by PF.
   const designCurrent =
     item.calculatedCurrent > 0
       ? item.calculatedCurrent
-      : connectedKw > 0
+      : connectedKva > 0
         ? isThreePhase
-          ? connectedKw / (Math.sqrt(3) * (project.voltage / 1000) * pf)
-          : connectedKw / ((project.voltage / Math.sqrt(3) / 1000) * pf)
+          ? connectedKva / (Math.sqrt(3) * (project.voltage / 1000))
+          : connectedKva / (project.voltage / Math.sqrt(3) / 1000)
         : 0;
   const sizing = sizeCableAndBreaker(designCurrent, isThreePhase, {
     material,
@@ -641,7 +643,8 @@ function feederFromItem(
     breakingCapacityKa: match.breakingCapacity ?? null,
     isThreePhase,
     powerFactor: pf,
-    demandKw: item.calculatedMaxDemand,
+    demandKva: item.calculatedMaxDemand,
+    demandKw: item.calculatedMaxDemand * pf,
     assignedPhase: item.assignedPhase ?? null,
     itemId: item.id,
     floorDesignId: floorDesignId ?? item.floorDesignId,
@@ -785,6 +788,9 @@ function feederFromBuildingLoad(
     breakingCapacityKa: match.breakingCapacity ?? null,
     isThreePhase,
     powerFactor: load.loadLibraryItem?.powerFactor ?? project.powerFactor,
+    demandKva:
+      ((load.loadLibraryItem?.power ?? 0) * load.quantity * (load.loadLibraryItem?.demandFactor ?? 1)) /
+      Math.max(0.1, load.loadLibraryItem?.powerFactor ?? project.powerFactor ?? 0.85),
     demandKw: (load.loadLibraryItem?.power ?? 0) * load.quantity * (load.loadLibraryItem?.demandFactor ?? 1),
     assignedPhase: load.assignedPhase ?? null,
     buildingLoadId: load.id,
@@ -952,10 +958,12 @@ export function computeFeeders(
         breakingCapacityKa: match.breakingCapacity ?? null,
         isThreePhase: riserIsThreePhase, // physical riser is always 3-phase off the MDB bus
         powerFactor: project.powerFactor,
+        demandKva: floorBalance.totalKva,
         demandKw: floorBalance.totalKw,
         floorDesignId: fd.id,
         // Per-phase balance fields for the MDB schedule columns (T6).
         phaseCurrent: floorBalance.phaseCurrent,
+        phaseKva: floorBalance.phaseKva,
         phaseKw: floorBalance.phaseKw,
         neutralCurrent: floorBalance.neutralCurrent,
         unbalancePct: floorBalance.unbalancePct,
@@ -1016,16 +1024,11 @@ export function computeFeeders(
   // -------------------------------------------------------------------------
 
   // 1. Calculate transformer capacity and prospective secondary short-circuit current
-  const transformerPf = project.powerFactor || 0.85;
-  const totalDemandKva = overallBalance.totalKw / transformerPf;
+  const totalDemandKva = overallBalance.totalKva;
   // Size on the worst-loaded winding, not the lumped total: a transformer
   // rated S kVA delivers S/3 per winding, so an unbalanced board is limited by
   // its heaviest phase. Mirrors the per-phase call in panel/page.tsx (TODO-2).
-  const perPhaseKva: [number, number, number] = [
-    overallBalance.phaseKw[0] / transformerPf,
-    overallBalance.phaseKw[1] / transformerPf,
-    overallBalance.phaseKw[2] / transformerPf,
-  ];
+  const perPhaseKva: [number, number, number] = overallBalance.phaseKva;
   const transformerSizeKva =
     building.transformer ||
     project.transformerSize ||

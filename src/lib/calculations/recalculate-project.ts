@@ -48,7 +48,6 @@ export async function recalculateBuilding(
 
   const project = building.project;
   const voltageKv = project.voltage / 1000;
-  const powerFactor = project.powerFactor;
 
   const items = await db.floorItem.findMany({
     where: {
@@ -107,11 +106,13 @@ export async function recalculateBuilding(
     const calculatedMaxDemand = calculatedConnectedLoad * diversityFactor;
     const isThreePhase = template.phases === 3;
 
+    // Apparent power (kVA) already includes the reactive component, so current
+    // divides directly by voltage without multiplying by powerFactor again.
     let calculatedCurrent: number;
     if (isThreePhase) {
-      calculatedCurrent = calculatedMaxDemand / (Math.sqrt(3) * voltageKv * powerFactor);
+      calculatedCurrent = calculatedMaxDemand / (Math.sqrt(3) * voltageKv);
     } else {
-      calculatedCurrent = calculatedMaxDemand / ((voltageKv / Math.sqrt(3)) * powerFactor);
+      calculatedCurrent = calculatedMaxDemand / (voltageKv / Math.sqrt(3));
     }
 
     const dataToUpdate: Prisma.FloorItemUpdateInput = {
@@ -123,10 +124,10 @@ export async function recalculateBuilding(
       dataToUpdate.voltageDrop = null;
     }
 
-    const connectedKw = calculatedConnectedLoad;
+    const connectedKva = calculatedConnectedLoad;
     const connectedDesignCurrent = isThreePhase
-      ? connectedKw / (Math.sqrt(3) * voltageKv * powerFactor)
-      : connectedKw / ((voltageKv / Math.sqrt(3)) * powerFactor);
+      ? connectedKva / (Math.sqrt(3) * voltageKv)
+      : connectedKva / (voltageKv / Math.sqrt(3));
     const itemDesignCurrent = calculatedCurrent > 0 ? calculatedCurrent : connectedDesignCurrent;
     const manualBreaker = item.breakerSize
       ? parseInt(item.breakerSize.replace(/[^\d.]/g, ""), 10)

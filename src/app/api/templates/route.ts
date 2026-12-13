@@ -92,21 +92,21 @@ export async function POST(request: Request) {
       };
     });
 
-    // Engineering Sizing preview — uses the SAME convention as the floor-items
-    // route (connected watts → kW, PF applied, phase-aware project voltage).
-    // The old preview treated connected W as VA, divided by a hardcoded 230 V
-    // and ignored PF/phases — ~17.6% off the stored calculatedCurrent for
-    // every apartment built from this template.
-    const totalConnectedLoadW = roomsWithLoad.reduce((sum, room) => sum + room.connectedLoad, 0);
+    // Engineering Sizing preview — rooms store connectedLoad in VA, so total / 1000
+    // is apparent power in kVA. Active power (kW) = kVA × powerFactor, and
+    // current is derived directly from apparent power (kVA / V).
+    const totalConnectedLoadVA = roomsWithLoad.reduce((sum, room) => sum + room.connectedLoad, 0);
     const demandFactor = 0.4; // standard residential apartment demand factor
     const powerFactor = project.powerFactor || 0.85;
     const voltageLL = project.voltage || 400;
     const isThreePhase = phasesNum === 3;
-    const connectedLoadKw = totalConnectedLoadW / 1000;
-    const maxDemandKw = connectedLoadKw * demandFactor;
+    const connectedLoadKva = totalConnectedLoadVA / 1000;
+    const maxDemandKva = connectedLoadKva * demandFactor;
+    const connectedLoadKw = parseFloat((connectedLoadKva * powerFactor).toFixed(2));
+    const maxDemandKw = parseFloat((maxDemandKva * powerFactor).toFixed(2));
     const estimatedCurrentA = isThreePhase
-      ? maxDemandKw / (Math.sqrt(3) * (voltageLL / 1000) * powerFactor)
-      : maxDemandKw / ((voltageLL / Math.sqrt(3) / 1000) * powerFactor);
+      ? maxDemandKva / (Math.sqrt(3) * (voltageLL / 1000))
+      : maxDemandKva / (voltageLL / Math.sqrt(3) / 1000);
 
     const sizingPreview = sizeCableAndBreaker(estimatedCurrentA, isThreePhase, {
       material: "copper",
@@ -133,8 +133,10 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ...template,
       sizingPreview: {
+        connectedLoadKva,
         connectedLoadKw,
         demandFactor,
+        maxDemandKva,
         maxDemandKw,
         phases: isThreePhase ? 3 : 1,
         voltageLL,

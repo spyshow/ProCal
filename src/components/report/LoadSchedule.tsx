@@ -28,7 +28,9 @@ export default function LoadSchedule({
 
   const summary = phaseBalance(allItems as never, project as never);
 
+  const totalConnectedKva = rows.reduce((s, r) => s + (r.connectedLoadKva ?? r.connectedLoadKw), 0);
   const totalConnectedKw = rows.reduce((s, r) => s + r.connectedLoadKw, 0);
+  const totalDemandKva = summary.totalKva ?? 0;
   const totalDemandKw = summary.totalKw ?? 0;
   const maxCurrentA = summary.maxPhaseCurrent ?? 0;
   const l1Current = summary.phaseCurrent?.[0] ?? 0;
@@ -57,11 +59,13 @@ export default function LoadSchedule({
       <div className="grid grid-cols-4 gap-2.5 my-3">
         <div className="border border-amber-200 rounded-lg p-2 text-center bg-amber-50/60 shadow-xs">
           <span className="text-[10px] font-bold uppercase text-amber-800 block">Total Connected</span>
-          <span className="text-sm font-black text-amber-950 font-mono">{totalConnectedKw.toFixed(1)} kW</span>
+          <span className="text-sm font-black text-amber-950 font-mono">{totalConnectedKva.toFixed(1)} kVA</span>
+          <span className="text-[10px] text-amber-700 font-mono block">{totalConnectedKw.toFixed(1)} kW</span>
         </div>
         <div className="border border-sky-200 rounded-lg p-2 text-center bg-sky-50/60 shadow-xs">
           <span className="text-[10px] font-bold uppercase text-sky-800 block">Max Demand</span>
-          <span className="text-sm font-black text-sky-950 font-mono">{totalDemandKw.toFixed(1)} kW</span>
+          <span className="text-sm font-black text-sky-950 font-mono">{totalDemandKva.toFixed(1)} kVA</span>
+          <span className="text-[10px] text-sky-700 font-mono block">{totalDemandKw.toFixed(1)} kW</span>
         </div>
         <div className="border border-emerald-200 rounded-lg p-2 text-center bg-emerald-50/60 shadow-xs">
           <span className="text-[10px] font-bold uppercase text-emerald-800 block">Phase Balance (L1/L2/L3)</span>
@@ -84,9 +88,9 @@ export default function LoadSchedule({
             <th className="p-2 border-r border-slate-800 text-center">Floor</th>
             <th className="p-2 border-r border-slate-800 text-center">Load / Circuit</th>
             <th className="p-2 border-r border-slate-800 text-center">Type</th>
-            <th className="p-2 border-r border-slate-800 text-center">Conn. (kW)</th>
+            <th className="p-2 border-r border-slate-800 text-center">Conn. (kVA)</th>
             <th className="p-2 border-r border-slate-800 text-center">DF</th>
-            <th className="p-2 border-r border-slate-800 text-center">Demand (kW)</th>
+            <th className="p-2 border-r border-slate-800 text-center">Demand (kVA)</th>
             <th className="p-2 border-r border-slate-800 text-center">Phase</th>
             <th className="p-2 border-r border-slate-800 text-center">L1 (A)</th>
             <th className="p-2 border-r border-slate-800 text-center">L2 (A)</th>
@@ -112,13 +116,13 @@ export default function LoadSchedule({
                 </span>
               </td>
               <td className="p-2 border-r border-slate-200 text-center font-mono text-slate-600">
-                {row.connectedLoadKw.toFixed(1)}
+                {(row.connectedLoadKva ?? row.connectedLoadKw).toFixed(1)}
               </td>
               <td className="p-2 border-r border-slate-200 text-center font-mono text-slate-600">
                 {row.demandFactor.toFixed(2)}
               </td>
               <td className="p-2 border-r border-slate-200 text-center font-mono font-bold text-slate-900">
-                {row.maxDemandKw.toFixed(1)}
+                {row.maxDemandKva.toFixed(1)}
               </td>
               <td className="p-2 border-r border-slate-200 text-center font-mono font-bold text-amber-700">
                 {row.phase === 3 ? '3Φ' : '1Φ'}
@@ -144,11 +148,11 @@ export default function LoadSchedule({
               Total System Max Demand:
             </td>
             <td className="p-2 border-r border-slate-200 text-center font-mono">
-              {totalConnectedKw.toFixed(1)} kW
+              {totalConnectedKva.toFixed(1)} kVA
             </td>
             <td className="p-2 border-r border-slate-200 text-center font-mono">—</td>
             <td className="p-2 border-r border-slate-200 text-center font-mono text-amber-700">
-              {totalDemandKw.toFixed(1)} kW
+              {totalDemandKva.toFixed(1)} kVA
             </td>
             <td className="p-2 border-r border-slate-200 text-center font-mono">3Φ</td>
             <td className="p-2 border-r border-slate-200 text-center font-mono">

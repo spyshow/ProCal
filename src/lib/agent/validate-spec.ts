@@ -98,21 +98,21 @@ export function validateProjectSpec(rawSpec: unknown): ValidationResult {
   const calculationStandard =
     spec.calculationStandard || (country === "United States" ? "NEMA" : "IEC");
 
-  // 2. Validate template mapping and compute loads
-  const templateMap = new Map<string, { connectedKw: number; phases: number }>();
+  // 2. Validate template mapping and compute loads (rooms stored in VA → kVA)
+  const templateMap = new Map<string, { connectedKva: number; phases: number }>();
   const validationErrors: string[] = [];
 
   for (const tpl of spec.apartmentTemplates) {
-    let tplWatts = 0;
+    let tplVa = 0;
     for (const room of tpl.rooms) {
       const densityKey = getDensityKeyForRoomType(room.type);
       const defaultDensity = countryConfig.roomDensities[densityKey] || 50;
 
-      let roomWatts = 0;
+      let roomVa = 0;
       if (room.explicitLoadKw != null && room.explicitLoadKw > 0) {
-        roomWatts = room.explicitLoadKw * 1000;
+        roomVa = (room.explicitLoadKw * 1000) / Math.max(0.1, powerFactor || 0.85);
       } else if (room.explicitLoadKva != null && room.explicitLoadKva > 0) {
-        roomWatts = room.explicitLoadKva * 1000 * powerFactor;
+        roomVa = room.explicitLoadKva * 1000;
       } else {
         const density = room.loadDensityVaPerM2 ?? defaultDensity;
         if (room.loadDensityVaPerM2 == null) {
@@ -122,24 +122,24 @@ export function validateProjectSpec(rawSpec: unknown): ValidationResult {
             reason: `Standard regional load density for room type ${room.type}`,
           });
         }
-        roomWatts = calculateRoomLoad(
+        roomVa = calculateRoomLoad(
           room.areaM2,
           density,
           room.hasAc ?? true,
           countryConfig.acSizingRules
         );
       }
-      tplWatts += roomWatts;
+      tplVa += roomVa;
     }
     templateMap.set(tpl.name, {
-      connectedKw: tplWatts / 1000,
+      connectedKva: tplVa / 1000,
       phases: tpl.phases ?? 1,
     });
   }
 
   // 3. Validate floor assignments
   let totalApartments = 0;
-  let totalApartmentConnectedKw = 0;
+  let totalApartmentConnectedKva = 0;
 
   for (const bldg of spec.buildings) {
     for (const fa of bldg.floorAssignments) {
@@ -151,17 +151,23 @@ export function validateProjectSpec(rawSpec: unknown): ValidationResult {
       }
       const tpl = templateMap.get(fa.templateName)!;
       totalApartments += fa.count;
-      totalApartmentConnectedKw += tpl.connectedKw * fa.count;
+      totalApartmentConnectedKva += tpl.connectedKva * fa.count;
     }
   }
 
-  // 4. Common Building Loads
+  // 4. Common Building Loads (nameplate power in kW, convert to kVA via each load's PF)
   let totalBuildingLoadsKw = 0;
+  let totalBuildingLoadsKva = 0;
   for (const bldg of spec.buildings) {
     for (const bload of bldg.buildingLoads || []) {
-      totalBuildingLoadsKw += bload.powerKw * (bload.quantity || 1);
+      const kw = bload.powerKw * (bload.quantity || 1);
+      const blPf = bload.powerFactor || powerFactor || 0.85;
+      totalBuildingLoadsKw += kw;
+      totalBuildingLoadsKva += kw / blPf;
     }
   }
+
+  const totalApartmentConnectedKw = totalApartmentConnectedKva * powerFactor;
 
   if (validationErrors.length > 0) {
     return {
@@ -189,16 +195,19 @@ export function validateProjectSpec(rawSpec: unknown): ValidationResult {
 
   // 5. Coincidence / Diversity Factor and Demand
   const diversityFactor = getBuildingDiversityFactor(totalApartments);
-  const estimatedAptDemandKw = totalApartmentConnectedKw * diversityFactor;
+  const estimatedAptDemandKva = totalApartmentConnectedKva * diversityFactor;
+  const estimatedAptDemandKw = estimatedAptDemandKva * powerFactor;
+  const estimatedMaxDemandKva = parseFloat(
+    (estimatedAptDemandKva + totalBuildingLoadsKva).toFixed(2)
+  );
   const estimatedMaxDemandKw = parseFloat(
     (estimatedAptDemandKw + totalBuildingLoadsKw).toFixed(2)
   );
-  const estimatedMaxDemandKva = parseFloat((estimatedMaxDemandKw / powerFactor).toFixed(2));
 
   // 6. Sizing suggestions
   const suggestedTransformerKva = sizeTransformer(estimatedMaxDemandKva, 1.2);
   const designCurrentAmps =
-    (estimatedMaxDemandKw * 1000) / (Math.sqrt(3) * voltage * powerFactor);
+    (estimatedMaxDemandKva * 1000) / (Math.sqrt(3) * voltage);
   const suggestedMainBreakerAmps = nextBreakerRating(
     designCurrentAmps,
     codeOf(calculationStandard)
@@ -213,7 +222,7 @@ export function validateProjectSpec(rawSpec: unknown): ValidationResult {
       `Project "${spec.name}" — drawing schedule has been parsed. The following regional parameters were assumed:\n` +
       `- Country Standard: ${country} (${calculationStandard}, ${voltage}V 3-phase, ${frequency}Hz)\n` +
       `- Total Apartments: ${totalApartments} across ${spec.buildings.length} building(s)\n` +
-      `- Connected Load: ${(totalApartmentConnectedKw + totalBuildingLoadsKw).toFixed(1)} kW (Max Demand: ${estimatedMaxDemandKw} kW / ${estimatedMaxDemandKva} kVA)\n` +
+      `- Connected Load: ${(totalApartmentConnectedKva + totalBuildingLoadsKva).toFixed(1)} kVA (${(totalApartmentConnectedKw + totalBuildingLoadsKw).toFixed(1)} kW) (Max Demand: ${estimatedMaxDemandKva} kVA / ${estimatedMaxDemandKw} kW)\n` +
       `- Suggested Main Breaker: ${suggestedMainBreakerAmps}A | Suggested Transformer: ${suggestedTransformerKva} kVA\n\n` +
       `Assumed default parameters:\n` +
       missingOrAssumedFields

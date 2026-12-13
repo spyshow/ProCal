@@ -29,7 +29,6 @@ export async function POST(
 
     const project = floorDesign.building.project;
     const voltageKv = project.voltage / 1000;
-    const powerFactor = project.powerFactor;
 
     // Get total apartment count in the building for diversity factor.
     const totalAptCount = await db.floorItem.count({
@@ -60,10 +59,10 @@ export async function POST(
 
       let calculatedCurrent: number;
       if (isThreePhase) {
-        calculatedCurrent = calculatedMaxDemand / (Math.sqrt(3) * voltageKv * powerFactor);
+        calculatedCurrent = calculatedMaxDemand / (Math.sqrt(3) * voltageKv);
       } else {
         // 1-phase: use V_LN = V_LL / √3 (e.g. 230V for a 400V system)
-        calculatedCurrent = calculatedMaxDemand / ((voltageKv / Math.sqrt(3)) * powerFactor);
+        calculatedCurrent = calculatedMaxDemand / (voltageKv / Math.sqrt(3));
       }
 
       const dataToUpdate: Prisma.FloorItemUpdateInput = {
@@ -75,10 +74,10 @@ export async function POST(
         dataToUpdate.voltageDrop = null;
       }
 
-      const connectedKw = calculatedConnectedLoad;
+      const connectedKva = calculatedConnectedLoad;
       const connectedDesignCurrent = isThreePhase
-        ? connectedKw / (Math.sqrt(3) * voltageKv * powerFactor)
-        : connectedKw / ((voltageKv / Math.sqrt(3)) * powerFactor);
+        ? connectedKva / (Math.sqrt(3) * voltageKv)
+        : connectedKva / (voltageKv / Math.sqrt(3));
       const manualBreaker = item.breakerSize
         ? parseInt(item.breakerSize.replace(/[^\d.]/g, ''), 10)
         : null;

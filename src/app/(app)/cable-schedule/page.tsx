@@ -183,7 +183,7 @@ export default function CableSchedulePage() {
         ...(bldg.buildingLoads || []),
       ];
       const bldgBalance = phaseBalance(allBldgItems as any, project as any);
-      const totalDemandKva = bldgBalance.totalKw / (project.powerFactor || 0.85);
+      const totalDemandKva = bldgBalance.totalKva;
       const incomerCurrent = Math.max(
         bldgBalance.maxPhaseCurrent,
         calculateThreePhaseCurrent(totalDemandKva, project.voltage)

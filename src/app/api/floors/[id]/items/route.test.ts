@@ -110,7 +110,7 @@ describe("POST /api/floors/[id]/items", () => {
           buildingName: "Tower A",
           changes: expect.arrayContaining([
             expect.objectContaining({ field: "name", newValue: "Floor 1 Services" }),
-            expect.objectContaining({ field: "connectedLoad", newValue: "15 kW" }),
+            expect.objectContaining({ field: "connectedLoad", newValue: "15 kVA" }),
           ]),
         }),
       })

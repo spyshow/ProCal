@@ -91,7 +91,6 @@ export async function POST(
 
     const project = sourceFloor.building.project;
     const voltageKv = project.voltage / 1000;
-    const powerFactor = project.powerFactor;
 
     // Prepare items to create
     const itemsToCreate = validTargetFloorIds.flatMap((targetFloorId) =>
@@ -112,9 +111,9 @@ export async function POST(
 
           const isThreePhase = item.apartmentTemplate.phases === 3;
           if (isThreePhase) {
-            calculatedCurrent = calculatedMaxDemand / (Math.sqrt(3) * voltageKv * powerFactor);
+            calculatedCurrent = calculatedMaxDemand / (Math.sqrt(3) * voltageKv);
           } else {
-            calculatedCurrent = calculatedMaxDemand / ((voltageKv / Math.sqrt(3)) * powerFactor);
+            calculatedCurrent = calculatedMaxDemand / (voltageKv / Math.sqrt(3));
           }
           calculatedCurrent = parseFloat(calculatedCurrent.toFixed(2));
         }
@@ -168,8 +167,8 @@ export async function POST(
           const is3Ph = other.apartmentTemplate?.phases === 3;
           const maxDem = other.calculatedConnectedLoad * diversityFactor;
           const curr = is3Ph
-            ? maxDem / (Math.sqrt(3) * voltageKv * powerFactor)
-            : maxDem / ((voltageKv / Math.sqrt(3)) * powerFactor);
+            ? maxDem / (Math.sqrt(3) * voltageKv)
+            : maxDem / (voltageKv / Math.sqrt(3));
           return db.floorItem.update({
             where: { id: other.id },
             data: {

@@ -121,11 +121,11 @@ function apartmentItem(
   }
 ): FloorItem {
   const isThreePhase = opts.phases === 3;
-  const connected = opts.connectedKw;
+  const connected = opts.connectedKw / powerFactor; // kVA
   const maxDemand = connected * getApartmentDiversityFactor(opts.aptCount);
   const current = isThreePhase
-    ? maxDemand / (Math.sqrt(3) * voltageKv * powerFactor)
-    : maxDemand / ((voltageKv / Math.sqrt(3)) * powerFactor);
+    ? maxDemand / (Math.sqrt(3) * voltageKv)
+    : maxDemand / (voltageKv / Math.sqrt(3));
   const sizing = sizeCableAndBreaker(current, isThreePhase, {
     material: 'copper', insulation: 'XLPE', ambientTemp: 30, groupingCount: 1, installMethod: 'C',
   });
@@ -150,8 +150,9 @@ function apartmentItem(
 function servicePanelItem(
   opts: { id: string; name: string; floorDesignId: string; kw: number; cableLength: number }
 ): FloorItem {
-  const maxDemand = opts.kw * 0.8; // SERVICE_PANEL df = 0.8 (route)
-  const current = maxDemand / (Math.sqrt(3) * voltageKv * powerFactor);
+  const connectedKva = opts.kw / powerFactor;
+  const maxDemand = connectedKva * 0.8; // SERVICE_PANEL df = 0.8 (route)
+  const current = maxDemand / (Math.sqrt(3) * voltageKv);
   const sizing = sizeCableAndBreaker(current, true, {
     material: 'copper', insulation: 'XLPE', ambientTemp: 30, groupingCount: 2, installMethod: 'C',
   });
@@ -159,7 +160,7 @@ function servicePanelItem(
     id: opts.id,
     name: opts.name,
     type: 'SERVICE_PANEL',
-    calculatedConnectedLoad: opts.kw,
+    calculatedConnectedLoad: connectedKva,
     calculatedMaxDemand: maxDemand,
     calculatedCurrent: parseFloat(current.toFixed(2)),
     breakerSize: `${sizing.breakerSize}A`,
@@ -403,15 +404,16 @@ function buildMall(): Building {
 // feeds the whole chain (no pre-computed shortcut values).
 // ---------------------------------------------------------------------------
 
-function expectedTotalKw(building: Building): number {
-  let kw = 0;
+function expectedTotalKva(building: Building): number {
+  let kva = 0;
   for (const fd of building.floorDesigns) {
-    for (const it of fd.items) kw += it.calculatedMaxDemand;
+    for (const it of fd.items) kva += it.calculatedMaxDemand;
   }
   for (const bl of building.buildingLoads ?? []) {
-    kw += (bl.loadLibraryItem?.power ?? 0) * bl.quantity;
+    const blPf = bl.loadLibraryItem?.powerFactor || project.powerFactor || 0.85;
+    kva += ((bl.loadLibraryItem?.power ?? 0) * bl.quantity) / blPf;
   }
-  return kw;
+  return kva;
 }
 
 // ---------------------------------------------------------------------------
@@ -514,10 +516,9 @@ describe('Mixed-Use Multi-Building Integration (loads → breakers → selectivi
       });
 
       it('loads layer: main incomer Ir covers demand derived from raw inputs', () => {
-        const expectedKw = expectedTotalKw(
+        const expectedKva = expectedTotalKva(
           name === 'Residential Tower A' ? towerA : name === 'Residential Tower B' ? towerB : mall
         );
-        const expectedKva = expectedKw / (project.powerFactor || 0.85);
         const lumpedCurrent = calculateThreePhaseCurrent(expectedKva, project.voltage);
         // Worst-phase basis (audit M1): the design current is the most-loaded
         // phase's current, which is >= the lumped √3 average — strictly greater
@@ -536,15 +537,15 @@ describe('Mixed-Use Multi-Building Integration (loads → breakers → selectivi
     const m = results['Shopping Mall'];
 
     // Demand order: Mall > Tower A > Tower B → frames must follow.
-    const kwA = expectedTotalKw(towerA);
-    const kwB = expectedTotalKw(towerB);
-    const kwM = expectedTotalKw(mall);
-    expect(kwM).toBeGreaterThan(kwA);
-    expect(kwA).toBeGreaterThan(kwB);
+    const kvaA = expectedTotalKva(towerA);
+    const kvaB = expectedTotalKva(towerB);
+    const kvaM = expectedTotalKva(mall);
+    expect(kvaM).toBeGreaterThan(kvaA);
+    expect(kvaA).toBeGreaterThan(kvaB);
 
-    const transA = sizeTransformer(kwA / 0.85, 1.2);
-    const transB = sizeTransformer(kwB / 0.85, 1.2);
-    const transM = sizeTransformer(kwM / 0.85, 1.2);
+    const transA = sizeTransformer(kvaA, 1.2);
+    const transB = sizeTransformer(kvaB, 1.2);
+    const transM = sizeTransformer(kvaM, 1.2);
     expect(transM).toBeGreaterThan(transA);
     expect(transA).toBeGreaterThan(transB);
 

@@ -8,7 +8,7 @@ import {
 } from "@/lib/calculations/cables";
 import { phaseBalance } from "@/lib/calculations/phaseBalance";
 import { awgLabel, nextBreakerRating } from "@/lib/calculations/codes";
-import { computeFeeders, createFindBreaker, type EquipmentItem, type FindBreaker } from "@/lib/calculations/feeders";
+import { computeFeeders, createFindBreaker, pfForFloorItem, type EquipmentItem, type FindBreaker } from "@/lib/calculations/feeders";
 import type { Building, FloorItem, Project, FallbackType, GenericBreakerSpec } from "@/types";
 import type {
   BOMResult,
@@ -597,6 +597,8 @@ export function aggregateFeederRows(
     for (const f of mdbFeeders) {
       index += 1;
       const floor = feederFloor(f.name);
+      const demandKva = f.demandKva || currentToKva(f.current, project, f.isThreePhase);
+      const demandKw = f.demandKw || demandKva * (f.powerFactor || project.powerFactor || 0.85);
       rows.push({
         index,
         buildingName: bldg.name,
@@ -604,7 +606,8 @@ export function aggregateFeederRows(
         floor,
         feeder: f.name,
         type: f.type,
-        demandKw: currentToKw(f.current, project, f.isThreePhase),
+        demandKva: parseFloat(demandKva.toFixed(2)),
+        demandKw: parseFloat(demandKw.toFixed(2)),
         current: f.current,
         breakerAmps: f.breakerSize,
         cableMm2: f.cableSize,
@@ -617,6 +620,8 @@ export function aggregateFeederRows(
     for (const floorNumber of smdbFloorNumbers) {
       for (const f of smdbFeeders(floorNumber)) {
         index += 1;
+        const demandKva = f.demandKva || currentToKva(f.current, project, f.isThreePhase);
+        const demandKw = f.demandKw || demandKva * (f.powerFactor || project.powerFactor || 0.85);
         rows.push({
           index,
           buildingName: bldg.name,
@@ -624,7 +629,8 @@ export function aggregateFeederRows(
           floor: floorNumber,
           feeder: f.name,
           type: f.type,
-          demandKw: currentToKw(f.current, project, f.isThreePhase),
+          demandKva: parseFloat(demandKva.toFixed(2)),
+          demandKw: parseFloat(demandKw.toFixed(2)),
           current: f.current,
           breakerAmps: f.breakerSize,
           cableMm2: f.cableSize,
@@ -916,6 +922,13 @@ function feederFloor(feederName: string | null | undefined): number {
   return m ? parseInt(m[1], 10) : 0;
 }
 
+function currentToKva(current: number, project: Project, isThreePhase: boolean): number {
+  if (isThreePhase) {
+    return Math.sqrt(3) * (project.voltage / 1000) * current;
+  }
+  return (project.voltage / Math.sqrt(3) / 1000) * current;
+}
+
 function currentToKw(current: number, project: Project, isThreePhase: boolean): number {
   // 3-phase: √3·U_LL·I·PF. A 1-phase feeder draws through one winding —
   // kW = Uo·I·PF with Uo = U_LL/√3; the old √3 formula overstated it by 73%.
@@ -960,15 +973,19 @@ export function aggregateLoadRows(project: Project): LoadRow[] {
       fd.items.forEach((item, idx) => {
         const letter = String.fromCharCode(65 + (idx % 26));
         const phases = resolveItemPhases(item);
+        const itemPf = pfForFloorItem(item, project);
         const current = item.calculatedCurrent || 0;
-        const maxDemandKw = item.calculatedMaxDemand || (phases === 3
-          ? (Math.sqrt(3) * (project.voltage / 1000) * current * pf)
-          : ((project.voltage / Math.sqrt(3) / 1000) * current * pf));
-        const connectedLoadKw = item.apartmentTemplate
+        const maxDemandKva = item.calculatedMaxDemand || (phases === 3
+          ? (Math.sqrt(3) * (project.voltage / 1000) * current)
+          : ((project.voltage / Math.sqrt(3) / 1000) * current));
+        const connectedLoadKva = item.calculatedConnectedLoad || (item.apartmentTemplate
           ? (item.apartmentTemplate.rooms?.reduce((s, r) => s + r.connectedLoad, 0) || 0) / 1000
-          : (item.loadLibraryItem?.power ?? maxDemandKw);
-        const demandFactor = connectedLoadKw > 0 ? maxDemandKw / connectedLoadKw : 1;
-        const maxDemandKva = maxDemandKw / pf;
+          : item.loadLibraryItem
+            ? (item.loadLibraryItem.power * (item.loadLibraryItem.quantity || 1)) / (item.loadLibraryItem.powerFactor || itemPf)
+            : maxDemandKva);
+        const demandFactor = connectedLoadKva > 0 ? maxDemandKva / connectedLoadKva : 1;
+        const connectedLoadKw = connectedLoadKva * itemPf;
+        const maxDemandKw = maxDemandKva * itemPf;
 
         let currentL1 = 0;
         let currentL2 = 0;
@@ -991,6 +1008,7 @@ export function aggregateLoadRows(project: Project): LoadRow[] {
           floor: fd.floorNumber,
           name: `${item.name || 'Load'} (F${fd.floorNumber}-${letter})`,
           type: item.type,
+          connectedLoadKva: parseFloat(connectedLoadKva.toFixed(2)),
           connectedLoadKw: parseFloat(connectedLoadKw.toFixed(2)),
           demandFactor: parseFloat(demandFactor.toFixed(2)),
           maxDemandKw: parseFloat(maxDemandKw.toFixed(2)),
@@ -999,7 +1017,7 @@ export function aggregateLoadRows(project: Project): LoadRow[] {
           currentL1: parseFloat(currentL1.toFixed(1)),
           currentL2: parseFloat(currentL2.toFixed(1)),
           currentL3: parseFloat(currentL3.toFixed(1)),
-          powerFactor: item.loadLibraryItem?.powerFactor || pf,
+          powerFactor: itemPf,
         });
       });
     }
@@ -1013,11 +1031,13 @@ export function aggregateLoadRows(project: Project): LoadRow[] {
 
     for (const bl of blLoads) {
       const lib = bl.loadLibraryItem;
+      const blPf = lib?.powerFactor || pf;
       const powerKw = (lib?.power || 0) * (bl.quantity || 1);
       const current = (lib?.runningCurrent || 0) * (bl.quantity || 1);
       const phases = lib?.phase || 3;
+      const connectedLoadKva = powerKw / blPf;
       const maxDemandKw = powerKw * (lib?.demandFactor || 1);
-      const maxDemandKva = maxDemandKw / pf;
+      const maxDemandKva = maxDemandKw / blPf;
 
       let currentL1 = 0;
       let currentL2 = 0;
@@ -1039,6 +1059,7 @@ export function aggregateLoadRows(project: Project): LoadRow[] {
         floor: 0,
         name: lib?.name || 'Central Load',
         type: lib?.category || 'CENTRAL_LOAD',
+        connectedLoadKva: parseFloat(connectedLoadKva.toFixed(2)),
         connectedLoadKw: parseFloat(powerKw.toFixed(2)),
         demandFactor: lib?.demandFactor || 1,
         maxDemandKw: parseFloat(maxDemandKw.toFixed(2)),
@@ -1047,7 +1068,7 @@ export function aggregateLoadRows(project: Project): LoadRow[] {
         currentL1: parseFloat(currentL1.toFixed(1)),
         currentL2: parseFloat(currentL2.toFixed(1)),
         currentL3: parseFloat(currentL3.toFixed(1)),
-        powerFactor: lib?.powerFactor || pf,
+        powerFactor: blPf,
       });
     }
   }

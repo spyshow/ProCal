@@ -48,10 +48,11 @@ export function buildReportWorkbook(
       Floor: r.floor === 0 ? "MDB" : `F${r.floor}`,
       "Load Name": r.name,
       Type: r.type,
-      "Connected (kVA)": round(r.connectedLoadKw, 2),
+      "Connected (kVA)": round(r.connectedLoadKva ?? r.connectedLoadKw, 2),
+      "Connected (kW)": round(r.connectedLoadKw, 2),
       "Demand Factor": round(r.demandFactor, 2),
-      "Max Demand (kW)": round(r.maxDemandKw, 2),
       "Max Demand (kVA)": round(r.maxDemandKva, 2),
+      "Max Demand (kW)": round(r.maxDemandKw, 2),
       Phase: `${r.phase}Φ`,
       "L1 (A)": round(r.currentL1, 1),
       "L2 (A)": round(r.currentL2, 1),
@@ -68,6 +69,7 @@ export function buildReportWorkbook(
       Floor: r.floor === 0 ? "—" : r.floor,
       Feeder: r.feeder,
       Type: r.type,
+      "Demand (kVA)": round(r.demandKva ?? r.demandKw, 2),
       "Demand (kW)": round(r.demandKw, 2),
       "Current (A)": round(r.current, 1),
       Breaker: r.breakerAmps,
@@ -151,22 +153,13 @@ function buildProjectRows(project: Project): Record<string, string | number>[] {
     ...(b.buildingLoads ?? []),
   ]);
   const overallBalance = phaseBalance(allProjectItems as never, project as never);
-  const pf = project.powerFactor || 0.85;
-  const demandKva = overallBalance.totalKw / pf;
-  const perPhaseKva: [number, number, number] = [
-    overallBalance.phaseKw[0] / pf,
-    overallBalance.phaseKw[1] / pf,
-    overallBalance.phaseKw[2] / pf,
-  ];
+  const demandKva = overallBalance.totalKva;
+  const perPhaseKva: [number, number, number] = overallBalance.phaseKva;
   const perBuildingTxSum = project.buildings.reduce((sum, b) => {
     const bItems = [...b.floorDesigns.flatMap((fd) => fd.items), ...(b.buildingLoads ?? [])];
     const bBal = phaseBalance(bItems as never, project as never);
-    const bDemandKva = bBal.totalKw / pf;
-    const bPerPhase: [number, number, number] = [
-      bBal.phaseKw[0] / pf,
-      bBal.phaseKw[1] / pf,
-      bBal.phaseKw[2] / pf,
-    ];
+    const bDemandKva = bBal.totalKva;
+    const bPerPhase: [number, number, number] = bBal.phaseKva;
     const sized = bDemandKva > 0 ? sizeTransformer(bDemandKva, 1.2, bPerPhase) : 500;
     return sum + (b.transformer && b.transformer >= bDemandKva ? b.transformer : sized);
   }, 0);
@@ -208,7 +201,7 @@ function buildProjectRows(project: Project): Record<string, string | number>[] {
       Floors: bldg.floors,
       "Apts/Floor": bldg.apartmentsPerFloor,
       "Total Apts": bldg.floors * bldg.apartmentsPerFloor,
-      "Demand (kVA)": round(balance.totalKw / pf, 1),
+      "Demand (kVA)": round(balance.totalKva, 1),
       "Demand (kW)": round(balance.totalKw, 1),
       "Main Current (A)": round(balance.maxPhaseCurrent, 1),
     });

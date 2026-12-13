@@ -166,8 +166,8 @@ export async function createProjectFromSpec(
         },
       });
 
-      // Map template name -> template db row
-      const createdTemplates = new Map<string, { id: string; connectedKw: number; phases: number }>();
+      // Map template name -> template db row (connectedKva is apparent power in kVA)
+      const createdTemplates = new Map<string, { id: string; connectedKva: number; phases: number }>();
 
       for (const tpl of spec.apartmentTemplates) {
         const createdTpl = await tx.apartmentTemplate.create({
@@ -178,11 +178,11 @@ export async function createProjectFromSpec(
           },
         });
 
-        let totalTplWatts = 0;
+        let totalTplVa = 0;
         const roomRows: Prisma.ApartmentRoomCreateManyInput[] = [];
         for (const room of tpl.rooms) {
           const { targetWatts, loadDensity } = calculateRoomParameters(room, countryDefaults, powerFactor);
-          totalTplWatts += targetWatts;
+          totalTplVa += targetWatts;
 
           roomRows.push({
             templateId: createdTpl.id,
@@ -201,7 +201,7 @@ export async function createProjectFromSpec(
 
         createdTemplates.set(tpl.name, {
           id: createdTpl.id,
-          connectedKw: totalTplWatts / 1000,
+          connectedKva: totalTplVa / 1000,
           phases: tpl.phases ?? 1,
         });
       }
@@ -279,15 +279,15 @@ export async function createProjectFromSpec(
           }
 
           const isThreePhase = tpl.phases === 3;
-          const connectedKw = tpl.connectedKw;
-          const maxDemandKw = connectedKw * diversityFactor;
+          const connectedKva = tpl.connectedKva;
+          const maxDemandKva = connectedKva * diversityFactor;
           const voltageKv = voltage / 1000;
 
           let calculatedCurrent: number;
           if (isThreePhase) {
-            calculatedCurrent = maxDemandKw / (Math.sqrt(3) * voltageKv * powerFactor);
+            calculatedCurrent = maxDemandKva / (Math.sqrt(3) * voltageKv);
           } else {
-            calculatedCurrent = maxDemandKw / ((voltageKv / Math.sqrt(3)) * powerFactor);
+            calculatedCurrent = maxDemandKva / (voltageKv / Math.sqrt(3));
           }
 
           const sizing = sizeCableAndBreaker(calculatedCurrent, isThreePhase, {
@@ -304,8 +304,8 @@ export async function createProjectFromSpec(
               type: "APARTMENT",
               name: `${fa.templateName} - ${u}`,
               apartmentTemplateId: tpl.id,
-              calculatedConnectedLoad: connectedKw,
-              calculatedMaxDemand: maxDemandKw,
+              calculatedConnectedLoad: connectedKva,
+              calculatedMaxDemand: maxDemandKva,
               calculatedCurrent: parseFloat(calculatedCurrent.toFixed(2)),
               breakerSize: `${sizing.breakerSize}A`,
               cableSize: sizing.formattedCableSize,

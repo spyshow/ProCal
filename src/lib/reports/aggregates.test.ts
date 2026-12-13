@@ -286,20 +286,21 @@ describe('aggregateFeederRows', () => {
     expect(apt!.isSubPanel).toBe(false);
   });
 
-  it('computes demandKw from current and project voltage', () => {
+  it('computes demandKva and demandKw from current and project voltage', () => {
     const bldg = building({
       floorDesigns: [{
         id: 'f1', floorNumber: 1, hasFloorSubPanels: false,
-        items: [item({ calculatedCurrent: 100 })],
+        items: [item({ calculatedCurrent: 100, calculatedMaxDemand: 0 })],
       }],
     });
 
     const rows = aggregateFeederRows(projectWithBuildings([bldg]), findBreaker);
 
     // The fixture item is a 1-PHASE apartment (default factory): its demand
-    // draws through one winding, so kW = Uo·I·PF with Uo = 400/√3. The old
-    // √3·U·I·PF formula overstated every 1-phase row by 73%.
-    const expectedKw = (0.4 / Math.sqrt(3)) * 100 * 0.85;
+    // draws through one winding, so S = Uo·I (kVA) and P = Uo·I·PF (kW) with Uo = 400/√3.
+    const expectedKva = (0.4 / Math.sqrt(3)) * 100;
+    const expectedKw = expectedKva * 0.85;
+    expect(rows[0].demandKva).toBeCloseTo(expectedKva, 1);
     expect(rows[0].demandKw).toBeCloseTo(expectedKw, 1);
   });
 

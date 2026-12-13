@@ -252,6 +252,46 @@ describe("POST /api/buildings/[id]/recalculate", () => {
     // 50 total apartments -> getBuildingDiversityFactor(50) = 0.50 (instead of isolated 0.55)
     expect(data.diversityFactor).toBe(0.5);
     const [updateCall] = mocks.floorItemUpdate.mock.calls;
-    expect(updateCall[0].data.calculatedMaxDemand).toBe(5); // 10 kW * 0.50
+    expect(updateCall[0].data.calculatedMaxDemand).toBe(5); // 10 kVA * 0.50
+  });
+
+  it("REGRESSION (kVA unit consistency): calculates 26,484 VA apartment in kVA without double PF division (57.34 A, not 67.45 A)", async () => {
+    mocks.buildingFindUnique.mockResolvedValue({
+      id: "bldg-r1",
+      name: "Residential Tower 1",
+      projectId: "proj-kva",
+      project: {
+        id: "proj-kva",
+        voltage: 400,
+        powerFactor: 0.85,
+        buildings: [
+          {
+            id: "bldg-r1",
+            name: "Residential Tower 1",
+            floorDesigns: [{ items: Array.from({ length: 20 }, () => ({ type: "APARTMENT" })) }],
+          },
+        ],
+      },
+    });
+    mocks.floorItemFindMany.mockResolvedValue([
+      {
+        id: "item-apt-26484",
+        type: "APARTMENT",
+        apartmentTemplate: { phases: 1, rooms: [{ connectedLoad: 26484 }] },
+      },
+    ]);
+    mocks.floorItemUpdate.mockResolvedValue({});
+    mocks.transaction.mockResolvedValue([]);
+
+    const res = await postRecalculate("bldg-r1");
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.diversityFactor).toBe(0.5);
+
+    const [updateCall] = mocks.floorItemUpdate.mock.calls;
+    expect(updateCall[0].data.calculatedConnectedLoad).toBeCloseTo(26.484, 3);
+    expect(updateCall[0].data.calculatedMaxDemand).toBeCloseTo(13.242, 3);
+    // 1Φ current = 13.242 kVA / (0.4 / √3) = 57.34 A (NOT 57.34 / 0.85 = 67.46 A)
+    expect(updateCall[0].data.calculatedCurrent).toBeCloseTo(57.34, 2);
   });
 });

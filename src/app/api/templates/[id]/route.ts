@@ -189,13 +189,12 @@ export async function PUT(
         for (const item of buildingItems) {
           const project = item.floorDesign.building.project;
           const voltageKv = (project.voltage || 400) / 1000;
-          const powerFactor = project.powerFactor || 0.85;
 
           let calculatedCurrent: number;
           if (isThreePhase) {
-            calculatedCurrent = calculatedMaxDemand / (Math.sqrt(3) * voltageKv * powerFactor);
+            calculatedCurrent = calculatedMaxDemand / (Math.sqrt(3) * voltageKv);
           } else {
-            calculatedCurrent = calculatedMaxDemand / ((voltageKv / Math.sqrt(3)) * powerFactor);
+            calculatedCurrent = calculatedMaxDemand / (voltageKv / Math.sqrt(3));
           }
 
           updates.push(

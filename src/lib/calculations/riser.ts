@@ -67,16 +67,16 @@ function itemBranchVd(
 
   const is3ph = isThreePhaseForItem(item);
   const pf = pfForFloorItem(item, project);
-  const connectedKw = item.calculatedConnectedLoad ?? 0;
+  const connectedKva = item.calculatedConnectedLoad ?? 0;
 
-  // Use undiversified connected load for branch circuit voltage drop (IEC 60364-5-52 §525 & Annex G / NEC 210.19(A))
-  // An individual apartment's dedicated branch feeder carries its full design current Ib.
+  // Use undiversified connected load (kVA) for branch circuit voltage drop (IEC 60364-5-52 §525 & Annex G / NEC 210.19(A))
+  // An individual apartment's dedicated branch feeder carries its full design current Ib = S / V.
   // Diversity factors apply solely to the shared upstream riser busduct/feeder.
   const current =
-    item.type === 'APARTMENT' && connectedKw > 0
+    item.type === 'APARTMENT' && connectedKva > 0
       ? is3ph
-        ? (connectedKw * 1000) / (Math.sqrt(3) * project.voltage * pf)
-        : (connectedKw * 1000) / ((project.voltage / Math.sqrt(3)) * pf)
+        ? (connectedKva * 1000) / (Math.sqrt(3) * project.voltage)
+        : (connectedKva * 1000) / (project.voltage / Math.sqrt(3))
       : item.calculatedCurrent;
 
   if (!current || current <= 0) return null;

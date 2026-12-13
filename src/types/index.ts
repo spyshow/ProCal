@@ -285,6 +285,8 @@ export interface PanelFeeder {
   isThreePhase: boolean;
   /** Power factor of this feeder's load. Used for accurate kW display in schedules. */
   powerFactor?: number;
+  /** Exact maximum demand (kVA) for this feeder. */
+  demandKva?: number;
   /** Exact maximum demand (kW) for this feeder, preventing roundtripping error. */
   demandKw?: number;
   // Per-phase balancing fields (T4/T6). For 1-phase items, assignedPhase is the
@@ -292,6 +294,7 @@ export interface PanelFeeder {
   // the aggregated floor board, and neutralCurrent/unbalancePct track imbalance.
   assignedPhase?: number | null;
   phaseCurrent?: [number, number, number];
+  phaseKva?: [number, number, number];
   phaseKw?: [number, number, number];
   neutralCurrent?: number;
   unbalancePct?: number;

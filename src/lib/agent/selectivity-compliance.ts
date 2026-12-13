@@ -44,32 +44,36 @@ export async function getProjectComplianceSummary(
     await assertMcpProjectAccess(project, user, { requireWrite: false });
   }
 
+  const powerFactor = project.powerFactor || 0.85;
   const allItems: (FloorItem | BuildingLoad)[] = [];
+  let totalConnectedKva = 0;
   let totalConnectedKw = 0;
-  let totalMaxDemandKw = 0;
 
   for (const bldg of project.buildings) {
     for (const fd of bldg.floorDesigns) {
       for (const item of fd.items) {
-        allItems.push(item as unknown as FloorItem);
-        totalConnectedKw += item.calculatedConnectedLoad || 0;
-        totalMaxDemandKw += item.calculatedMaxDemand || 0;
+        allItems.push({ ...item, type: item.type || "APARTMENT" } as unknown as FloorItem);
+        const itemKva = item.calculatedConnectedLoad || 0;
+        const itemPf = item.loadLibraryItem?.powerFactor || powerFactor;
+        totalConnectedKva += itemKva;
+        totalConnectedKw += itemKva * itemPf;
       }
     }
     for (const bload of bldg.buildingLoads) {
       allItems.push(bload as unknown as BuildingLoad);
       const kw = (bload.loadLibraryItem?.power ?? 0) * bload.quantity;
+      const blPf = bload.loadLibraryItem?.powerFactor || powerFactor;
       totalConnectedKw += kw;
-      totalMaxDemandKw += kw;
+      totalConnectedKva += kw / blPf;
     }
   }
 
   const balance = phaseBalance(allItems, project as unknown as AppProject);
-  const powerFactor = project.powerFactor || 0.85;
-  const maxDemandKva = parseFloat((totalMaxDemandKw / powerFactor).toFixed(2));
+  const maxDemandKva = parseFloat(balance.totalKva.toFixed(2));
+  const totalMaxDemandKw = parseFloat(balance.totalKw.toFixed(2));
 
   // Protection chain: Ib <= Ir <= In <= Iz (Hermes E2E Audit Rule)
-  const designCurrent = (totalMaxDemandKw * 1000) / (Math.sqrt(3) * project.voltage * powerFactor);
+  const designCurrent = (balance.totalKva * 1000) / (Math.sqrt(3) * project.voltage);
   const nominalIncomerIn = nextBreakerRating(designCurrent, codeOf(project.calculationStandard));
   const safeIncomerIr = Math.min(nominalIncomerIn, Math.max(designCurrent, nominalIncomerIn * 0.9));
 
@@ -106,8 +110,9 @@ export async function getProjectComplianceSummary(
     violations,
     warnings,
     totals: {
+      totalConnectedKva: parseFloat(totalConnectedKva.toFixed(2)),
       totalConnectedKw: parseFloat(totalConnectedKw.toFixed(2)),
-      totalMaxDemandKw: parseFloat(totalMaxDemandKw.toFixed(2)),
+      totalMaxDemandKw,
       totalMaxDemandKva: maxDemandKva,
     },
     incomer: {
@@ -220,15 +225,14 @@ export async function checkProjectSelectivity(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         items: (fd.items || []).map((item: any) => {
           const is3P = item.apartmentTemplate?.phases === 3;
-          const pf = project.powerFactor || 0.85;
-          const fallbackKw = item.calculatedCurrent
-            ? parseFloat(((item.calculatedCurrent * (is3P ? Math.sqrt(3) * (project.voltage / 1000) : (project.voltage / Math.sqrt(3) / 1000)) * pf)).toFixed(2))
+          const fallbackKva = item.calculatedCurrent
+            ? parseFloat(((item.calculatedCurrent * (is3P ? Math.sqrt(3) * (project.voltage / 1000) : (project.voltage / Math.sqrt(3) / 1000)))).toFixed(2))
             : 5;
           return {
             ...item,
             type: item.type || "APARTMENT",
-            calculatedConnectedLoad: item.calculatedConnectedLoad ?? fallbackKw,
-            calculatedMaxDemand: item.calculatedMaxDemand ?? fallbackKw,
+            calculatedConnectedLoad: item.calculatedConnectedLoad ?? fallbackKva,
+            calculatedMaxDemand: item.calculatedMaxDemand ?? fallbackKva,
           };
         }),
       }));

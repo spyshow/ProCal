@@ -467,7 +467,9 @@ export function buildCableAmpacityTrace(inputs: CableAmpacityTraceInputs): Trace
 // ---------------------------------------------------------------------------
 export interface DesignCurrentTraceInputs {
   loadName?: string;
-  powerKw: number; // P (kW)
+  powerKva?: number; // S (kVA) — primary apparent power when provided
+  coincidentPowerKva?: number;
+  powerKw?: number; // P (kW) — active power fallback for kW-rated loads
   powerFactor: number; // cos(phi)
   voltageV: number; // e.g. 400 or 230
   isThreePhase: boolean;
@@ -488,60 +490,117 @@ export function buildDesignCurrentTrace(inputs: DesignCurrentTraceInputs): Trace
   const is3Ph = inputs.isThreePhase;
   const cosPhi = Math.max(0.1, Math.min(1.0, inputs.powerFactor || 0.85));
   const df = inputs.demandFactor ?? 1.0;
-  const pDesign = inputs.coincidentPowerKw ?? (inputs.powerKw * df);
-  const pWatts = pDesign * 1000;
   const eta = inputs.efficiency ?? 1.0;
+  const useKva = inputs.powerKva != null;
 
   const steps: TraceStep[] = [];
+  let parameters: TraceParameter[];
 
-  if (df !== 1.0) {
-    steps.push({
-      label: "Demand Load Application",
-      formula: "P_design = P_connected × DF",
-      substituted: `P_design = ${inputs.powerKw.toFixed(2)} kW × ${df.toFixed(2)} = ${pDesign.toFixed(2)} kW`,
-    });
-  }
+  if (useKva) {
+    const sConnected = inputs.powerKva!;
+    const sDesign = inputs.coincidentPowerKva ?? sConnected * df;
+    const sVa = sDesign * 1000;
+    const activeKw = sDesign * cosPhi;
 
-  if (inputs.isFirePump) {
-    steps.push({
-      label: "Fire Pump Continuous / Starting Duty Rating",
-      formula: "I_design = I_FLA × 1.25 (Minimum Continuous Conductor Rating)",
-      substituted: `I_design = ${(inputs.calculatedCurrentA / 1.25).toFixed(1)} A × 1.25 = ${inputs.calculatedCurrentA.toFixed(1)} A`,
-      description: "Conductor sized for ≥125% Full Load Amps. Overcurrent protection sized for locked-rotor ride-through per NFPA 20 §9.2 and IEC 60364-5-56.",
-    });
-  } else if (inputs.isMotor) {
-    steps.push({
-      label: "Motor Conductor Design Sizing (125% FLA)",
-      formula: "I_design = I_FLA × 1.25",
-      substituted: `I_design = ${(inputs.calculatedCurrentA / 1.25).toFixed(1)} A × 1.25 = ${inputs.calculatedCurrentA.toFixed(1)} A`,
-      description: "Conductors supplying a single motor load must be sized for at least 125% of the motor full-load current (IEC 60947-4-1 / NEC 430.22).",
-    });
-  }
+    if (df !== 1.0) {
+      steps.push({
+        label: "Demand Load Application",
+        formula: "S_design = S_connected × DF",
+        substituted: `S_design = ${sConnected.toFixed(2)} kVA × ${df.toFixed(2)} = ${sDesign.toFixed(2)} kVA`,
+      });
+    }
 
-  if (is3Ph) {
-    steps.push({
-      label: "Three-Phase Design Current (Ib)",
-      formula: eta < 1
-        ? "Ib = (P_design × 1000) / (√3 × V_LL × cos φ × η)"
-        : "Ib = (P_design × 1000) / (√3 × V_LL × cos φ)",
-      substituted: `Ib = (${pWatts.toFixed(0)} W) / (1.732 × ${inputs.voltageV} V × ${cosPhi.toFixed(2)}${eta < 1 ? ` × ${eta.toFixed(2)}` : ""}) = ${inputs.calculatedCurrentA.toFixed(1)} A`,
-    });
+    if (inputs.isFirePump) {
+      steps.push({
+        label: "Fire Pump Continuous / Starting Duty Rating",
+        formula: "I_design = I_FLA × 1.25 (Minimum Continuous Conductor Rating)",
+        substituted: `I_design = ${(inputs.calculatedCurrentA / 1.25).toFixed(1)} A × 1.25 = ${inputs.calculatedCurrentA.toFixed(1)} A`,
+        description: "Conductor sized for ≥125% Full Load Amps. Overcurrent protection sized for locked-rotor ride-through per NFPA 20 §9.2 and IEC 60364-5-56.",
+      });
+    } else if (inputs.isMotor) {
+      steps.push({
+        label: "Motor Conductor Design Sizing (125% FLA)",
+        formula: "I_design = I_FLA × 1.25",
+        substituted: `I_design = ${(inputs.calculatedCurrentA / 1.25).toFixed(1)} A × 1.25 = ${inputs.calculatedCurrentA.toFixed(1)} A`,
+        description: "Conductors supplying a single motor load must be sized for at least 125% of the motor full-load current (IEC 60947-4-1 / NEC 430.22).",
+      });
+    }
+
+    if (is3Ph) {
+      steps.push({
+        label: "Three-Phase Design Current (Ib)",
+        formula: "Ib = (S_design × 1000) / (√3 × V_LL)",
+        substituted: `Ib = (${sVa.toFixed(0)} VA) / (1.732 × ${inputs.voltageV} V) = ${inputs.calculatedCurrentA.toFixed(1)} A`,
+      });
+    } else {
+      steps.push({
+        label: "Single-Phase Design Current (Ib)",
+        formula: "Ib = (S_design × 1000) / V_LN",
+        substituted: `Ib = (${sVa.toFixed(0)} VA) / (${inputs.voltageV} V) = ${inputs.calculatedCurrentA.toFixed(1)} A`,
+      });
+    }
+
+    parameters = [
+      { name: "Apparent Power", symbol: "S", value: sConnected.toFixed(2), unit: "kVA", source: "Load Schedule" },
+      { name: "Active Power (S × cos φ)", symbol: "P", value: activeKw.toFixed(2), unit: "kW", source: "Derived" },
+      { name: "Demand Factor", symbol: "DF", value: df.toFixed(2), source: "Diversity Table" },
+      { name: "Power Factor", symbol: "cos φ", value: cosPhi.toFixed(2), source: "Load Type Default" },
+      { name: "Nominal Voltage", symbol: "V", value: inputs.voltageV, unit: "V", source: is3Ph ? "400V (3-Phase)" : "230V (1-Phase)" },
+    ];
   } else {
-    steps.push({
-      label: "Single-Phase Design Current (Ib)",
-      formula: eta < 1
-        ? "Ib = (P_design × 1000) / (V_LN × cos φ × η)"
-        : "Ib = (P_design × 1000) / (V_LN × cos φ)",
-      substituted: `Ib = (${pWatts.toFixed(0)} W) / (${inputs.voltageV} V × ${cosPhi.toFixed(2)}${eta < 1 ? ` × ${eta.toFixed(2)}` : ""}) = ${inputs.calculatedCurrentA.toFixed(1)} A`,
-    });
-  }
+    const pInput = inputs.powerKw ?? 0;
+    const pDesign = inputs.coincidentPowerKw ?? pInput * df;
+    const pWatts = pDesign * 1000;
 
-  const parameters: TraceParameter[] = [
-    { name: "Active Power", symbol: "P", value: inputs.powerKw.toFixed(2), unit: "kW", source: "Equipment Schedule" },
-    { name: "Demand Factor", symbol: "DF", value: df.toFixed(2), source: "Diversity Table" },
-    { name: "Power Factor", symbol: "cos φ", value: cosPhi.toFixed(2), source: "Load Type Default" },
-    { name: "Nominal Voltage", symbol: "V", value: inputs.voltageV, unit: "V", source: is3Ph ? "400V (3-Phase)" : "230V (1-Phase)" },
-  ];
+    if (df !== 1.0) {
+      steps.push({
+        label: "Demand Load Application",
+        formula: "P_design = P_connected × DF",
+        substituted: `P_design = ${pInput.toFixed(2)} kW × ${df.toFixed(2)} = ${pDesign.toFixed(2)} kW`,
+      });
+    }
+
+    if (inputs.isFirePump) {
+      steps.push({
+        label: "Fire Pump Continuous / Starting Duty Rating",
+        formula: "I_design = I_FLA × 1.25 (Minimum Continuous Conductor Rating)",
+        substituted: `I_design = ${(inputs.calculatedCurrentA / 1.25).toFixed(1)} A × 1.25 = ${inputs.calculatedCurrentA.toFixed(1)} A`,
+        description: "Conductor sized for ≥125% Full Load Amps. Overcurrent protection sized for locked-rotor ride-through per NFPA 20 §9.2 and IEC 60364-5-56.",
+      });
+    } else if (inputs.isMotor) {
+      steps.push({
+        label: "Motor Conductor Design Sizing (125% FLA)",
+        formula: "I_design = I_FLA × 1.25",
+        substituted: `I_design = ${(inputs.calculatedCurrentA / 1.25).toFixed(1)} A × 1.25 = ${inputs.calculatedCurrentA.toFixed(1)} A`,
+        description: "Conductors supplying a single motor load must be sized for at least 125% of the motor full-load current (IEC 60947-4-1 / NEC 430.22).",
+      });
+    }
+
+    if (is3Ph) {
+      steps.push({
+        label: "Three-Phase Design Current (Ib)",
+        formula: eta < 1
+          ? "Ib = (P_design × 1000) / (√3 × V_LL × cos φ × η)"
+          : "Ib = (P_design × 1000) / (√3 × V_LL × cos φ)",
+        substituted: `Ib = (${pWatts.toFixed(0)} W) / (1.732 × ${inputs.voltageV} V × ${cosPhi.toFixed(2)}${eta < 1 ? ` × ${eta.toFixed(2)}` : ""}) = ${inputs.calculatedCurrentA.toFixed(1)} A`,
+      });
+    } else {
+      steps.push({
+        label: "Single-Phase Design Current (Ib)",
+        formula: eta < 1
+          ? "Ib = (P_design × 1000) / (V_LN × cos φ × η)"
+          : "Ib = (P_design × 1000) / (V_LN × cos φ)",
+        substituted: `Ib = (${pWatts.toFixed(0)} W) / (${inputs.voltageV} V × ${cosPhi.toFixed(2)}${eta < 1 ? ` × ${eta.toFixed(2)}` : ""}) = ${inputs.calculatedCurrentA.toFixed(1)} A`,
+      });
+    }
+
+    parameters = [
+      { name: "Active Power", symbol: "P", value: pInput.toFixed(2), unit: "kW", source: "Equipment Schedule" },
+      { name: "Demand Factor", symbol: "DF", value: df.toFixed(2), source: "Diversity Table" },
+      { name: "Power Factor", symbol: "cos φ", value: cosPhi.toFixed(2), source: "Load Type Default" },
+      { name: "Nominal Voltage", symbol: "V", value: inputs.voltageV, unit: "V", source: is3Ph ? "400V (3-Phase)" : "230V (1-Phase)" },
+    ];
+  }
 
   return {
     title: inputs.loadName ? `Design Current Trace: ${inputs.loadName}` : "Design Current (Ib) Calculation Trace",

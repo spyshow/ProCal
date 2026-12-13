@@ -395,12 +395,12 @@ describe('Golden Path Cross-Module Integration Test', () => {
       const is3ph = isThreePhaseForItem(worstItem);
       const branchVoltage = is3ph ? project.voltage : project.voltage / Math.sqrt(3);
       const pf = pfForFloorItem(worstItem, project);
-      const connectedKw = worstItem.calculatedConnectedLoad ?? 0;
+      const connectedKva = worstItem.calculatedConnectedLoad ?? 0;
       const branchCurrent =
-        worstItem.type === 'APARTMENT' && connectedKw > 0
+        worstItem.type === 'APARTMENT' && connectedKva > 0
           ? is3ph
-            ? (connectedKw * 1000) / (Math.sqrt(3) * project.voltage * pf)
-            : (connectedKw * 1000) / ((project.voltage / Math.sqrt(3)) * pf)
+            ? (connectedKva * 1000) / (Math.sqrt(3) * project.voltage)
+            : (connectedKva * 1000) / (project.voltage / Math.sqrt(3))
           : worstItem.calculatedCurrent;
       const worstBranchDrop = calculateVoltageDrop(
         branchCurrent,
@@ -482,20 +482,24 @@ describe('Golden Path Cross-Module Integration Test', () => {
     // Regression guard: BuildingLoads used to contribute 0 kW to the overall
     // (mixed) balance, collapsing the main incomer Ir to the 16 A clamp.
     // -------------------------------------------------------------------------
-    const expectedTotalKw =
+    const expectedTotalKva =
       building.floorDesigns.reduce(
         (s, fd) => s + fd.items.reduce((si, it) => si + it.calculatedMaxDemand, 0),
         0
       ) +
       building.buildingLoads.reduce(
-        (s, bl) => s + (bl.loadLibraryItem?.power ?? 0) * bl.quantity,
+        (s, bl) => s + ((bl.loadLibraryItem?.power ?? 0) * bl.quantity) / (bl.loadLibraryItem?.powerFactor || project.powerFactor || 0.85),
         0
       );
     const expectedMainIr = calculateThreePhaseCurrent(
-      expectedTotalKw / (project.powerFactor || 0.85),
+      expectedTotalKva,
       project.voltage
     );
-    expect(result.mainIncomerSettings.ir).toBeCloseTo(expectedMainIr, 1);
+    expect(result.mainIncomerSettings.ir).toBeGreaterThanOrEqual(expectedMainIr);
+    expect(result.mainIncomerSettings.ir).toBeCloseTo(
+      Math.max(buildingBalance.maxPhaseCurrent, expectedMainIr),
+      1
+    );
 
     const elapsed = performance.now() - startTime;
     // Execution must complete well under 2 seconds (typically < 50ms)

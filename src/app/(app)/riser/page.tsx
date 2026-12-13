@@ -146,25 +146,12 @@ export default function RiserPage() {
   const svgWidth = 1100;
   const busX = 460;
 
-  // Calculate total building load for MDB and transformer sizing
-  // Use same formulas as panel designer for consistency
-  const totalConnectedLoad = sortedFloors.reduce((sum, fd) =>
-    sum + fd.items.reduce((s, item) => s + (item.calculatedConnectedLoad || 0), 0), 0);
-  const totalDemandKw = sortedFloors.reduce((sum, fd) =>
-    sum + fd.items.reduce((s, item) => s + item.calculatedMaxDemand, 0), 0);
-
-  // Include building loads (elevator, pumps, etc.) - same as panel designer
-  const buildingLoadsDemandKw = (bldg.buildingLoads || []).reduce((sum, bl) => {
-    const lib = bl.loadLibraryItem;
-    if (!lib || lib.power <= 0 || bl.quantity <= 0) return sum;
-    return sum + (lib.power * bl.quantity);
-  }, 0);
-
-  // Total demand in kW (floor items + building loads)
-  const totalDemandKwWithBuildingLoads = totalDemandKw + buildingLoadsDemandKw;
-
-  // Convert kW to kVA (same as panel designer: kw / powerFactor)
-  const totalDemandKva = totalDemandKwWithBuildingLoads / project.powerFactor;
+  // Calculate total building load for MDB and transformer sizing via phaseBalance (kVA primary)
+  const overallBalance = phaseBalance(
+    [...sortedFloors.flatMap((fd) => fd.items), ...(bldg.buildingLoads || [])],
+    project as never
+  );
+  const totalDemandKva = overallBalance.totalKva;
 
   // Calculate main current using same formula as panel designer
   const totalCurrent = calculateThreePhaseCurrent(totalDemandKva, project.voltage);
@@ -181,16 +168,7 @@ export default function RiserPage() {
   // Transformer sizing: use building-specific rating if set, or auto-size for this building's demand.
   // Auto-size uses the worst-loaded winding (max phase × 3) so an unbalanced
   // building is not under-provisioned — same rule as panel/page.tsx and computeFeeders.
-  const transformerPf = project.powerFactor || 0.85;
-  const overallBalance = phaseBalance(
-    [...sortedFloors.flatMap((fd) => fd.items), ...(bldg.buildingLoads || [])],
-    project as never
-  );
-  const perPhaseKva: [number, number, number] = [
-    overallBalance.phaseKw[0] / transformerPf,
-    overallBalance.phaseKw[1] / transformerPf,
-    overallBalance.phaseKw[2] / transformerPf,
-  ];
+  const perPhaseKva: [number, number, number] = overallBalance.phaseKva;
   const transformerKva = bldg.transformer || (project.buildings.length === 1 && project.transformerSize ? project.transformerSize : null) || sizeTransformer(totalDemandKva, 1.2, perPhaseKva);
   const transformerImpedance = 5; // Default 5% if not stored
 
@@ -203,12 +181,13 @@ export default function RiserPage() {
   // of the old hardcoded 4% so the riser verdict matches the cable schedule.
   const TOTAL_VD_LIMIT = project.maxVoltageDropPower ?? 4;
   const floorData: FloorData[] = sortedFloors.map((fd) => {
-    const floorDemand = fd.items.reduce((s, item) => s + item.calculatedMaxDemand, 0);
+    const floorKva = fd.items.reduce((s, item) => s + item.calculatedMaxDemand, 0);
     const floorConnectedLoad = fd.items.reduce((s, item) => s + (item.calculatedConnectedLoad || 0), 0);
+    const floorBalance = phaseBalance(fd.items, project as never);
+    const floorDemand = floorBalance.totalKw;
     const vd = computeFloorRiserVd(fd, project);
     const floorCurrent = vd.riserCurrent; // maxPhaseCurrent — the sizing current for the floor
-    const floorKva = floorDemand / project.powerFactor; // ΣkVA (demand already diversified)
-    const diversityPct = floorConnectedLoad > 0 ? (floorDemand / floorConnectedLoad) * 100 : 0;
+    const diversityPct = floorConnectedLoad > 0 ? (floorKva / floorConnectedLoad) * 100 : 0;
     const actualVoltage = project.voltage * (1 - vd.totalVdPercent / 100);
     return {
       ...fd,
@@ -563,7 +542,7 @@ export default function RiserPage() {
                         SDB-{fd.floorNumber}
                       </text>
                       <text x="65" y="22" textAnchor="middle" fill="currentColor" className="text-[var(--text-muted)]" fontSize="7">
-                        {fd.floorDemand.toFixed(1)}kW · {fd.floorKva.toFixed(1)}kVA · DF{fd.diversityPct.toFixed(0)}%
+                        {fd.floorKva.toFixed(1)}kVA · {fd.floorDemand.toFixed(1)}kW · DF{fd.diversityPct.toFixed(0)}%
                       </text>
                       <text x="65" y="33" textAnchor="middle" fill="currentColor" className="text-[var(--text-muted)]" fontSize="7">
                         {fd.riserNoData
@@ -612,7 +591,7 @@ export default function RiserPage() {
                                 {item.name}
                               </text>
                               <text x={aptLeft + 57.5} y={nodeCY + 8} textAnchor="middle" fill="currentColor" className="text-[var(--text-muted)]" fontSize="6.5">
-                                {itemCableSize} · {(item.calculatedMaxDemand || 0).toFixed(1)}kW
+                                {itemCableSize} · {(item.calculatedMaxDemand || 0).toFixed(1)}kVA
                               </text>
                             </g>
                           );

@@ -13,7 +13,7 @@ export async function POST(
   try {
     const { id: floorDesignId } = await params;
     const data = await request.json();
-    const { type, name, apartmentTemplateId, loadLibraryItemId, customKw, cableMaterial } = data;
+    const { type, name, apartmentTemplateId, loadLibraryItemId, customKw, customKva, cableMaterial } = data;
     const material: 'copper' | 'aluminum' =
       cableMaterial === 'aluminum' ? 'aluminum' : 'copper';
 
@@ -57,13 +57,13 @@ export async function POST(
         return NextResponse.json({ error: "Template not found" }, { status: 404 });
       }
 
-      // Calculate total connected load from rooms
+      // Calculate total connected load from rooms (rooms store VA)
       const totalConnectedLoadVA = template.rooms.reduce(
         (sum, room) => sum + room.connectedLoad,
         0
       );
 
-      calculatedConnectedLoad = totalConnectedLoadVA / 1000; // Convert to kW
+      calculatedConnectedLoad = totalConnectedLoadVA / 1000; // Convert VA to kVA
       // Apply the IEC diversity factor for the POST-INSERT apartment count:
       // this request creates exactly one more APARTMENT, so every apartment in
       // the building resolves against the same final count and shares one
@@ -75,16 +75,17 @@ export async function POST(
       calculatedMaxDemand =
         calculatedConnectedLoad * getApartmentDiversityFactor(aptCountBeforeInsert + 1);
 
-      // Phase-aware current calculation (kW-based, PF applied)
+      // Phase-aware current calculation directly from apparent power (kVA)
       const isThreePhase = template.phases === 3;
       if (isThreePhase) {
-        calculatedCurrent = calculatedMaxDemand / (Math.sqrt(3) * voltageKv * powerFactor);
+        calculatedCurrent = calculatedMaxDemand / (Math.sqrt(3) * voltageKv);
       } else {
         // 1-phase: use V_LN = V_LL / √3 (e.g. 230V for a 400V system)
-        calculatedCurrent = calculatedMaxDemand / ((voltageKv / Math.sqrt(3)) * powerFactor);
+        calculatedCurrent = calculatedMaxDemand / (voltageKv / Math.sqrt(3));
       }
+      calculatedCurrent = parseFloat(calculatedCurrent.toFixed(2));
     } else if (loadLibraryItemId) {
-      // Use Load Library item for calculations
+      // Use Load Library item for calculations (library power is active kW; convert once to kVA)
       const libraryItem = await db.loadLibraryItem.findUnique({
         where: { id: loadLibraryItemId },
       });
@@ -94,40 +95,56 @@ export async function POST(
 
       resolvedLibraryItemId = libraryItem.id;
       const isThreePhase = libraryItem.phase === 3;
-      const totalPower = libraryItem.power * libraryItem.quantity; // kW
+      const libPf = libraryItem.powerFactor || powerFactor || 0.85;
+      const totalPowerKva = (libraryItem.power * libraryItem.quantity) / libPf; // kVA
 
-      calculatedConnectedLoad = totalPower;
-      calculatedMaxDemand = totalPower * libraryItem.demandFactor;
+      calculatedConnectedLoad = parseFloat(totalPowerKva.toFixed(3));
+      calculatedMaxDemand = parseFloat((totalPowerKva * libraryItem.demandFactor).toFixed(3));
 
       if (isThreePhase) {
-        calculatedCurrent = calculatedMaxDemand / (Math.sqrt(3) * (libraryItem.voltage / 1000) * libraryItem.powerFactor);
+        calculatedCurrent = calculatedMaxDemand / (Math.sqrt(3) * (libraryItem.voltage / 1000));
       } else {
-        calculatedCurrent = calculatedMaxDemand / ((libraryItem.voltage / 1000) * libraryItem.powerFactor);
+        calculatedCurrent = calculatedMaxDemand / (libraryItem.voltage / 1000);
       }
       calculatedCurrent = parseFloat(calculatedCurrent.toFixed(2));
     } else {
-      // Manual kW entry (fallback)
-      let kw = parseFloat(customKw) || 0;
-      // NaN already coerced to 0 above; block negative entries so a negative
-      // current never persists. CalculationError → 400 via errorResponse.
-      assertNonNegative("customKw", kw);
+      // Manual entry (supports customKva directly, or converts customKw / defaults to kVA)
+      const pf = powerFactor || 0.85;
+      let kva = customKva !== undefined ? parseFloat(customKva) || 0 : 0;
       let df = 1.0;
 
-      if (type === "SERVICE_PANEL") {
-        kw = kw || 15;
-        df = 0.8;
-      } else if (type === "PUMP_PANEL") {
-        kw = kw || 7.5;
-        df = 1.0;
-      } else if (type === "ELEVATOR_PANEL") {
-        kw = kw || 22;
-        df = 0.8;
+      if (customKva !== undefined) {
+        assertNonNegative("customKva", kva);
+        if (type === "SERVICE_PANEL") {
+          kva = kva || 15 / pf;
+          df = 0.8;
+        } else if (type === "PUMP_PANEL") {
+          kva = kva || 7.5 / pf;
+          df = 1.0;
+        } else if (type === "ELEVATOR_PANEL") {
+          kva = kva || 22 / pf;
+          df = 0.8;
+        }
+      } else {
+        let kw = parseFloat(customKw) || 0;
+        assertNonNegative("customKw", kw);
+        if (type === "SERVICE_PANEL") {
+          kw = kw || 15;
+          df = 0.8;
+        } else if (type === "PUMP_PANEL") {
+          kw = kw || 7.5;
+          df = 1.0;
+        } else if (type === "ELEVATOR_PANEL") {
+          kw = kw || 22;
+          df = 0.8;
+        }
+        kva = kw / pf;
       }
 
-      calculatedConnectedLoad = kw;
-      calculatedMaxDemand = kw * df;
+      calculatedConnectedLoad = parseFloat(kva.toFixed(2));
+      calculatedMaxDemand = parseFloat((kva * df).toFixed(2));
 
-      calculatedCurrent = calculatedMaxDemand / (Math.sqrt(3) * voltageKv * powerFactor);
+      calculatedCurrent = calculatedMaxDemand / (Math.sqrt(3) * voltageKv);
       calculatedCurrent = parseFloat(calculatedCurrent.toFixed(2));
     }
 
@@ -165,8 +182,8 @@ export async function POST(
           const is3Ph = other.apartmentTemplate?.phases === 3;
           const maxDem = other.calculatedConnectedLoad * aptDiversityFactor;
           const curr = is3Ph
-            ? maxDem / (Math.sqrt(3) * voltageKv * powerFactor)
-            : maxDem / ((voltageKv / Math.sqrt(3)) * powerFactor);
+            ? maxDem / (Math.sqrt(3) * voltageKv)
+            : maxDem / (voltageKv / Math.sqrt(3));
           return db.floorItem.update({
             where: { id: other.id },
             data: {
@@ -195,7 +212,7 @@ export async function POST(
       action: "CREATE",
       entityType: "LOAD",
       entityId: item.id,
-      description: `Added ${itemTypeLabel} "${item.name}" to floor "${floorLabel}" in "${floorDesign.building.name}" (${item.calculatedConnectedLoad} kW, ${item.calculatedCurrent} A)`,
+      description: `Added ${itemTypeLabel} "${item.name}" to floor "${floorLabel}" in "${floorDesign.building.name}" (${item.calculatedConnectedLoad} kVA, ${item.calculatedCurrent} A)`,
       details: {
         itemId: item.id,
         name: item.name,
@@ -205,8 +222,8 @@ export async function POST(
         floorName: floorLabel,
         buildingId: floorDesign.buildingId,
         buildingName: floorDesign.building.name,
-        connectedLoadKw: item.calculatedConnectedLoad,
-        maxDemandKw: item.calculatedMaxDemand,
+        connectedLoadKva: item.calculatedConnectedLoad,
+        maxDemandKva: item.calculatedMaxDemand,
         currentA: item.calculatedCurrent,
         cableMaterial: item.cableMaterial,
         changes: [
@@ -214,8 +231,8 @@ export async function POST(
           { field: "type", label: "Type", newValue: item.type },
           { field: "floor", label: "Floor", newValue: floorLabel },
           { field: "building", label: "Building", newValue: floorDesign.building.name },
-          { field: "connectedLoad", label: "Connected Load", newValue: `${item.calculatedConnectedLoad} kW` },
-          { field: "maxDemand", label: "Max Demand", newValue: `${item.calculatedMaxDemand} kW` },
+          { field: "connectedLoad", label: "Connected Load", newValue: `${item.calculatedConnectedLoad} kVA` },
+          { field: "maxDemand", label: "Max Demand", newValue: `${item.calculatedMaxDemand} kVA` },
           { field: "current", label: "Design Current", newValue: `${item.calculatedCurrent} A` },
         ],
       },

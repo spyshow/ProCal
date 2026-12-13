@@ -31,6 +31,7 @@ export interface FeederRow {
   floor: number;
   feeder: string;
   type: string;
+  demandKva?: number;
   demandKw: number;
   current: number;
   breakerAmps: number;
@@ -96,6 +97,7 @@ export interface LoadRow {
   floor: number;
   name: string;
   type: string;
+  connectedLoadKva?: number;
   connectedLoadKw: number;
   demandFactor: number;
   maxDemandKw: number;

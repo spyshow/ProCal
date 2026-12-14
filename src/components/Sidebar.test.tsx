@@ -115,4 +115,12 @@ describe("Sidebar & WorkflowStepper performance and accessibility", () => {
     const { container } = render(<Sidebar />);
     expect(container.querySelector(".animate-pulse")).toBeNull();
   });
+
+  it("renders selected project name cleanly truncated without clipping marquee animation", () => {
+    const { container } = render(<Sidebar />);
+    expect(container.querySelector(".animate-sidebar-marquee")).toBeNull();
+    const projectLabel = container.querySelector('[data-tour="selected-project-nav"] a .sidebar-item-label');
+    expect(projectLabel).not.toBeNull();
+    expect(projectLabel?.className).toContain("truncate");
+  });
 });

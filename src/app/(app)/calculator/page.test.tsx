@@ -427,4 +427,13 @@ describe('CalculatorPage - kVA Unit Consistency Regression', () => {
     expect(screen.queryByText('Load (kW)')).not.toBeInTheDocument();
     expect(screen.queryByText('Demand (kW)')).not.toBeInTheDocument();
   });
+
+  it('keeps circuits count nowrap inside a wrapping floor header row so text never collides with Demand', async () => {
+    const Page = (await import('./page')).default;
+    render(<Page />);
+
+    const circuitsText = screen.getByText(/2\s+items/i);
+    expect(circuitsText.className).toContain('whitespace-nowrap');
+    expect(circuitsText.closest('div.flex.flex-wrap')).not.toBeNull();
+  });
 });

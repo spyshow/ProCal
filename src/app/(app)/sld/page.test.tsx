@@ -141,4 +141,12 @@ describe('SLDPage performance & responsive inspector layout', () => {
     expect(lastReadIdx).toBeGreaterThan(-1);
     expect(lastReadIdx).toBeLessThan(firstWriteIdx);
   });
+
+  it('uses high-contrast light drawing-sheet surface on .sld-canvas-wrapper for dark diagram titles', () => {
+    const { container } = render(<SLDPage />);
+    const wrapper = container.querySelector('.sld-canvas-wrapper');
+    expect(wrapper).not.toBeNull();
+    expect(wrapper?.className).toContain('bg-white');
+    expect(wrapper?.className).toContain('text-slate-900');
+  });
 });

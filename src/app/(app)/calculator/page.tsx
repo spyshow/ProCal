@@ -774,24 +774,24 @@ function CalculatorContent() {
               }`}
             >
               <div
-                className={`flex items-center gap-3 p-3.5 cursor-pointer transition-colors ${
+                className={`flex flex-wrap items-center gap-x-3 gap-y-1 p-3.5 cursor-pointer transition-colors ${
                   expanded ? 'hover:bg-[var(--card-bg-subtle)] rounded-t-xl' : 'rounded-xl'
                 }`}
                 onClick={() => setExpandedFloor(expanded ? null : fd.id)}
               >
-                <div className="w-5 h-5 rounded flex items-center justify-center text-[var(--table-header-color,#64748b)]">
+                <div className="w-5 h-5 rounded flex items-center justify-center text-[var(--table-header-color,#64748b)] shrink-0">
                   {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                 </div>
-                <span className="text-xs font-mono font-bold text-orange-600 dark:text-orange-400 px-2 py-0.5 rounded-md bg-orange-500/10 border border-orange-500/20">
+                <span className="text-xs font-mono font-bold text-orange-600 dark:text-orange-400 px-2 py-0.5 rounded-md bg-orange-500/10 border border-orange-500/20 shrink-0">
                   F{fd.floorNumber}
                 </span>
-                <Zap size={14} className="text-amber-500" />
-                <div className="flex-1 min-w-0">
-                  <span className="text-sm text-[var(--foreground-color,#f8fafc)] font-semibold">
+                <Zap size={14} className="text-amber-500 shrink-0" />
+                <div className="flex-1 min-w-[88px]">
+                  <span className="text-sm text-[var(--foreground-color,#f8fafc)] font-semibold whitespace-nowrap">
                     {fd.items.length} {t('cableSchedule.circuits', 'items')}
                   </span>
                 </div>
-                <span className="text-xs font-mono text-[var(--foreground-color,#f8fafc)] font-medium">
+                <span className="text-xs font-mono text-[var(--foreground-color,#f8fafc)] font-medium whitespace-nowrap">
                   {floorConnectedKva.toFixed(1)} kVA{' '}
                   <span className="text-[10px] text-[var(--table-header-color,#64748b)] font-normal">({floorConnectedKw.toFixed(1)} kW)</span> /{' '}
                   {floorDemandKva.toFixed(1)} kVA{' '}

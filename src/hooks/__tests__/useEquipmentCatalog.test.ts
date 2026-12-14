@@ -59,4 +59,34 @@ describe("useEquipmentCatalog client cache & superset filtering", () => {
     await fetchEquipmentCatalog("");
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it("unifies cache on /api/equipment even when a filtered query runs first, so cross-page switches make only 1 request", async () => {
+    const fullCatalog = [
+      { id: "1", category: "ACB", manufacturer: "ABB", model: "E2.2", ratedCurrent: 1600 },
+      { id: "2", category: "MCCB", manufacturer: "SCHNEIDER", model: "NSX250", ratedCurrent: 250 },
+      { id: "3", category: "MCB", manufacturer: "SCHNEIDER", model: "iC60", ratedCurrent: 32 },
+      { id: "4", category: "OTHER", manufacturer: "ABB", model: "Aux", ratedCurrent: 10 },
+    ];
+
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => fullCatalog,
+    });
+
+    // Step 1: /breaker-schedule requests filtered categories first
+    const breakers = await fetchEquipmentCatalog("category=ACB,MCCB,MCB");
+    expect(breakers).toHaveLength(3);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith("/api/equipment");
+
+    // Step 2: /riser or /reports requests by manufacturer — zero extra network calls
+    const schneider = await fetchEquipmentCatalog("manufacturer=SCHNEIDER");
+    expect(schneider.map((i) => i.id)).toEqual(["2", "3"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Step 3: Full catalog request — still zero extra network calls
+    const all = await fetchEquipmentCatalog("");
+    expect(all).toHaveLength(4);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

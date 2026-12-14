@@ -1,5 +1,5 @@
 /* eslint-disable react-hooks/set-state-in-effect */
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useProject } from "@/context/ProjectContext";
@@ -56,65 +56,6 @@ import { ProCalLogo } from "@/components/brand/ProCalLogo";
 
 function LogoMark() {
   return <ProCalLogo size={24} className="flex-shrink-0" />;
-}
-
-function MarqueeText({
-  text,
-  className,
-}: {
-  text: string;
-  className?: string;
-}) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const textRef = useRef<HTMLSpanElement>(null);
-  const [isOverflowing, setIsOverflowing] = useState(false);
-
-  useEffect(() => {
-    const checkOverflow = () => {
-      if (containerRef.current && textRef.current) {
-        setIsOverflowing(textRef.current.scrollWidth > containerRef.current.clientWidth + 4);
-      }
-    };
-    checkOverflow();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(checkOverflow) : null;
-    if (ro && containerRef.current) ro.observe(containerRef.current);
-    window.addEventListener('resize', checkOverflow);
-    return () => {
-      ro?.disconnect();
-      window.removeEventListener('resize', checkOverflow);
-    };
-  }, [text]);
-
-  if (!isOverflowing) {
-    return (
-      <div ref={containerRef} className={cn("overflow-hidden whitespace-nowrap min-w-0 flex-1", className)}>
-        <span ref={textRef} className="truncate block">
-          {text}
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      ref={containerRef}
-      className={cn(
-        "overflow-hidden whitespace-nowrap min-w-0 flex-1 relative group/marquee",
-        className
-      )}
-    >
-      <div className="inline-flex whitespace-nowrap animate-sidebar-marquee group-hover/marquee:[animation-play-state:paused] will-change-transform">
-        <span ref={textRef} className="pr-5">
-          {text}
-        </span>
-        <span className="pr-5 text-orange-400/60 font-mono select-none">•</span>
-        <span className="pr-5" aria-hidden="true">
-          {text}
-        </span>
-        <span className="pr-5 text-orange-400/60 font-mono select-none" aria-hidden="true">•</span>
-      </div>
-    </div>
-  );
 }
 
 export default function Sidebar() {
@@ -314,13 +255,14 @@ export default function Sidebar() {
                           className="flex-shrink-0 transition-colors text-orange-500"
                         />
                         {!isCollapsed && (
-                          <MarqueeText
-                            text={selectedProject.name}
+                          <span
                             className={cn(
-                              "text-sm font-semibold sidebar-item-label",
+                              "truncate block min-w-0 flex-1 text-sm font-semibold sidebar-item-label",
                               isSelectedProjectActive ? "font-bold" : "text-[var(--foreground-color,#f8fafc)] group-hover:text-orange-400"
                             )}
-                          />
+                          >
+                            {selectedProject.name}
+                          </span>
                         )}
                       </Link>
 

@@ -60,33 +60,32 @@ export function fetchEquipmentCatalog(query: string): Promise<EquipmentItem[]> {
   }
   const key = query || ''; // "/api/equipment?" → ""
   const now = Date.now();
-  const cached = cache.get(key);
-  if (cached && now - cached.at < TTL_MS) {
-    return Promise.resolve(cached.data);
+  const fullCached = cache.get('');
+  if (fullCached && now - fullCached.at < TTL_MS) {
+    return Promise.resolve(key ? filterCatalogFromSuperset(fullCached.data, key) : fullCached.data);
   }
 
-  // If the unfiltered catalog is already warm in cache, derive filtered views in memory.
-  if (key !== '') {
-    const fullCached = cache.get('');
-    if (fullCached && now - fullCached.at < TTL_MS) {
-      return Promise.resolve(filterCatalogFromSuperset(fullCached.data, key));
-    }
+  let basePromise = inflight.get('');
+  if (!basePromise) {
+    basePromise = fetch('/api/equipment')
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data: EquipmentItem[]) => {
+        const list = Array.isArray(data) ? data : [];
+        cache.set('', { data: list, at: Date.now() });
+        return list;
+      })
+      .catch(() => [] as EquipmentItem[]);
+    inflight.set('', basePromise);
+    basePromise.finally(() => {
+      if (inflight.get('') === basePromise) {
+        inflight.delete('');
+      }
+    });
   }
 
-  const existing = inflight.get(key);
-  if (existing) return existing;
-
-  const url = `/api/equipment${query ? `?${query}` : ''}`;
-  const promise = fetch(url)
-    .then((res) => (res.ok ? res.json() : []))
-    .then((data: EquipmentItem[]) => {
-      cache.set(key, { data, at: Date.now() });
-      return data;
-    })
-    .catch(() => [] as EquipmentItem[]);
-  inflight.set(key, promise);
-  promise.finally(() => inflight.delete(key));
-  return promise;
+  return key
+    ? basePromise.then((items) => filterCatalogFromSuperset(items, key))
+    : basePromise;
 }
 
 export function useEquipmentCatalog(query: string): { equipment: EquipmentItem[]; catalogLoaded: boolean } {

@@ -1126,7 +1126,7 @@ export default function SLDPage() {
             {/* SVG Canvas Container */}
             <div
               ref={svgContainerRef}
-              className="sld-canvas-wrapper relative bg-[var(--card-bg)] backdrop-blur-md rounded-2xl border border-[var(--border-color)] p-4 sm:p-6 shadow-lg w-full min-w-[480px] my-auto transition-all duration-300 print:bg-white print:border-none print:shadow-none print:p-0 print:m-0 print:min-w-0 print:w-full"
+              className="sld-canvas-wrapper relative bg-white text-slate-900 rounded-2xl border border-[var(--border-color)] p-4 sm:p-6 shadow-lg w-full min-w-[480px] my-auto transition-all duration-300 print:bg-white print:border-none print:shadow-none print:p-0 print:m-0 print:min-w-0 print:w-full"
             >
               {pages[activePage] && <SchematexDiagram dsl={pages[activePage].dsl} />}
             </div>

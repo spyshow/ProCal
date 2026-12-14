@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
+import { getCachedEquipmentCatalog } from "@/lib/catalog-cache";
 
 export async function GET(request: Request) {
   try {
@@ -15,38 +15,33 @@ export async function GET(request: Request) {
     const minCurrent = searchParams.get("minCurrent");
     const maxCurrent = searchParams.get("maxCurrent");
 
-    const where: {
-      category?: { in: string[] } | string;
-      ratedCurrent?: { gte?: number; lte?: number };
-    } = {};
+    let equipment = await getCachedEquipmentCatalog();
 
     if (category) {
-      const categories = category
-        .split(",")
-        .map((c) => c.trim().toUpperCase())
-        .filter(Boolean);
-      where.category = categories.length === 1 ? categories[0] : { in: categories };
-    }
-
-    if (minCurrent || maxCurrent) {
-      where.ratedCurrent = {};
-      if (minCurrent) {
-        where.ratedCurrent.gte = parseFloat(minCurrent);
-      }
-      if (maxCurrent) {
-        where.ratedCurrent.lte = parseFloat(maxCurrent);
+      const categories = new Set(
+        category
+          .split(",")
+          .map((c) => c.trim().toUpperCase())
+          .filter(Boolean)
+      );
+      if (categories.size > 0) {
+        equipment = equipment.filter((e) => categories.has(e.category.toUpperCase()));
       }
     }
 
-    let equipment = await db.equipmentCatalog.findMany({
-      where,
-      include: { family: true },
-      orderBy: [
-        { manufacturer: "asc" },
-        { category: "asc" },
-        { ratedCurrent: "asc" },
-      ],
-    });
+    if (minCurrent) {
+      const min = parseFloat(minCurrent);
+      if (Number.isFinite(min)) {
+        equipment = equipment.filter((e) => e.ratedCurrent >= min);
+      }
+    }
+
+    if (maxCurrent) {
+      const max = parseFloat(maxCurrent);
+      if (Number.isFinite(max)) {
+        equipment = equipment.filter((e) => e.ratedCurrent <= max);
+      }
+    }
 
     if (manufacturer) {
       const mfg = manufacturer.toUpperCase();
@@ -60,7 +55,12 @@ export async function GET(request: Request) {
         ...e,
         familyId: e.family?.id ?? null,
         familyName: e.family?.name ?? null,
-      }))
+      })),
+      {
+        headers: {
+          "Cache-Control": "private, max-age=300, stale-while-revalidate=600",
+        },
+      }
     );
   } catch (error) {
     console.error("GET Equipment Error:", error);

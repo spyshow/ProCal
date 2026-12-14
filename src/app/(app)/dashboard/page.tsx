@@ -42,13 +42,25 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch('/api/projects?all=true')
+    const controller = new AbortController();
+    fetch('/api/projects?all=true', { signal: controller.signal })
       .then((r) => r.json())
       .then((data) => {
-        setProjects(Array.isArray(data) ? data : data.projects ?? []);
+        if (!controller.signal.aborted) {
+          setProjects(Array.isArray(data) ? data : data.projects ?? []);
+        }
       })
-      .catch(() => {})
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if ((err as Error)?.name !== 'AbortError') {
+          console.error('Failed to load dashboard projects:', err);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+    return () => controller.abort();
   }, []);
 
   const totalBuildings = projects.reduce((sum, p) => sum + (p.buildings?.length ?? 0), 0);
@@ -119,7 +131,7 @@ export default function DashboardPage() {
           </p>
         </div>
         <Button asChild variant="glow" className="gap-2 text-white-force cursor-pointer">
-          <Link href="/projects">
+          <Link href="/projects" prefetch={false}>
             <Plus className="w-4 h-4" />
             {t('projects.createNew', 'New Project')}
           </Link>
@@ -159,6 +171,7 @@ export default function DashboardPage() {
               <Link
                 key={href}
                 href={isRestricted ? '#' : href}
+                prefetch={false}
                 onClick={(e) => {
                   if (isRestricted) {
                     e.preventDefault();
@@ -228,7 +241,7 @@ export default function DashboardPage() {
           <h2 className="text-xs font-bold uppercase tracking-widest text-[var(--table-header-color,#9ca3af)] flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-amber-500"></span> {t('dashboard.recentProjects', 'Recent Projects')}
           </h2>
-          <Link href="/projects" className="text-xs font-semibold text-orange-600 dark:text-orange-400 hover:text-orange-700 dark:hover:text-orange-300 flex items-center gap-1">
+          <Link href="/projects" prefetch={false} className="text-xs font-semibold text-orange-600 dark:text-orange-400 hover:text-orange-700 dark:hover:text-orange-300 flex items-center gap-1">
             <span>{t('dashboard.viewAllProjects', 'View All Projects')}</span>
             <span>{isRtl ? '←' : '→'}</span>
           </Link>
@@ -242,7 +255,7 @@ export default function DashboardPage() {
           <Card className="glow-card border border-[var(--border-color,#1f2937)] p-8 text-center">
             <FolderOpen className="w-10 h-10 mx-auto text-[var(--table-header-color,#9ca3af)] mb-3" />
             <p className="text-sm text-[var(--table-header-color,#9ca3af)]">{t('dashboard.noActiveProjects', 'No active projects found')}</p>
-            <Link href="/projects" className="mt-3 inline-block">
+            <Link href="/projects" prefetch={false} className="mt-3 inline-block">
               <Button variant="glow" size="sm" className="gap-2">
                 <Plus className="w-4 h-4" /> {t('projects.createProject', 'Create First Project')}
               </Button>
@@ -256,7 +269,7 @@ export default function DashboardPage() {
                 0
               );
               return (
-                <Link key={proj.id} href={`/projects/${proj.id}`}>
+                <Link key={proj.id} href={`/projects/${proj.id}`} prefetch={false}>
                   <Card className="glow-card border border-[var(--border-color,#1f2937)] hover:border-orange-500/40 p-4 group flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3.5 min-w-0">
                       <div className="w-10 h-10 rounded-lg bg-orange-500/10 border border-orange-500/30 flex items-center justify-center flex-shrink-0">

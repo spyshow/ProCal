@@ -1,5 +1,14 @@
 import type { CountryConfig } from '@/lib/country-defaults';
 
+export interface ProjectSummaryItem {
+  id: string;
+  name: string;
+  client?: string;
+  clientName?: string;
+  isTrial?: boolean;
+  isOwner?: boolean;
+}
+
 export interface ApartmentRoom {
   id: string;
   type: string; // KITCHEN, BEDROOM, LIVING_ROOM, DINING_ROOM, BATHROOM, HALL, OTHER

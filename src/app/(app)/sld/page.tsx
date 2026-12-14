@@ -56,12 +56,88 @@ import { AccessRestricted } from '@/components/AccessRestricted';
 import { ReadOnlyBanner } from '@/components/ReadOnlyBanner';
 import { QAReviewDrawer } from '@/components/QAReviewDrawer';
 import type { Project } from '@/types';
+import { hydrateProjectRelations } from '@/lib/project-relations';
 import type { ComponentProperty, HierarchyItem } from '@/components/sld/sld-types';
 import { SldExplorerSidebar } from '@/components/sld/SldExplorerSidebar';
 import { SldInspectorPanel } from '@/components/sld/SldInspectorPanel';
 import { SldPrintPackage } from '@/components/sld/SldPrintPackage';
 
 export type { ComponentProperty, HierarchyItem };
+
+export function repositionSldLabels(svg: SVGSVGElement) {
+  const texts = svg.querySelectorAll('text');
+  if (texts.length === 0) return;
+
+  const mcbSymbols: { cx: number; cy: number; topY: number; botY: number; rightX: number }[] = [];
+  svg.querySelectorAll('line').forEach((line) => {
+    const x1 = parseFloat(line.getAttribute('x1') || '0');
+    const y1 = parseFloat(line.getAttribute('y1') || '0');
+    const x2 = parseFloat(line.getAttribute('x2') || '0');
+    const y2 = parseFloat(line.getAttribute('y2') || '0');
+    if (x1 !== x2 && y1 !== y2 && Math.abs(y2 - y1) > 5 && Math.abs(x2 - x1) > 5) {
+      mcbSymbols.push({
+        cx: (x1 + x2) / 2,
+        cy: (y1 + y2) / 2,
+        topY: Math.min(y1, y2),
+        botY: Math.max(y1, y2),
+        rightX: Math.max(x1, x2),
+      });
+    }
+  });
+
+  if (mcbSymbols.length === 0) return;
+
+  // Pass 1 (READ): batch all getBBox() layout reads before mutating attributes to avoid SVG layout thrashing
+  const measured = Array.from(texts).map((text) => {
+    const bbox = text.getBBox();
+    const tx = bbox.x + bbox.width / 2;
+    const ty = bbox.y + bbox.height / 2;
+    const content = text.textContent?.trim() || '';
+    const rawY = text.getAttribute('y');
+    return { text, tx, ty, content, rawY };
+  });
+
+  // Pass 2 (WRITE): apply attribute updates without interleaved layout reads
+  for (const { text, tx, ty, content, rawY } of measured) {
+    if (
+      content.includes('Single Line') ||
+      content.includes('MDB Bus') ||
+      content.includes('Utility') ||
+      content.includes('400V') ||
+      content.includes('Sub-Panel') ||
+      content === 'DB'
+    ) {
+      continue;
+    }
+
+    if (/^Wf\d+[a-z]$/i.test(content)) {
+      const currentY = parseFloat(rawY || String(ty));
+      text.setAttribute('y', String(currentY - 10));
+      continue;
+    }
+    if (content === '—') {
+      text.setAttribute('opacity', '0');
+      continue;
+    }
+
+    let nearestMCB: (typeof mcbSymbols)[0] | null = null;
+    let minDist = Infinity;
+    for (const mcb of mcbSymbols) {
+      const dx = Math.abs(tx - mcb.cx);
+      const dy = Math.abs(ty - mcb.cy);
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 100 && dist < minDist) {
+        minDist = dist;
+        nearestMCB = mcb;
+      }
+    }
+
+    if (nearestMCB) {
+      text.setAttribute('x', String(nearestMCB.rightX + 14));
+      text.setAttribute('text-anchor', 'start');
+    }
+  }
+}
 
 export default function SLDPage() {
   const { selectedProjectId, selectedProject, loading: contextLoading, canView, canEdit } = useProject();
@@ -77,6 +153,9 @@ export default function SLDPage() {
 
   // Explorer Search & Sidebar Collapsible State
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isInspectorCollapsed, setIsInspectorCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 1440
+  );
   const [explorerSearch, setExplorerSearch] = useState('');
   const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>({
     grid: true,
@@ -119,9 +198,9 @@ export default function SLDPage() {
     try {
       const res = await fetch(`/api/projects/${selectedProjectId}`);
       if (res.ok) {
-        const data = await res.json();
+        const data = hydrateProjectRelations(await res.json());
         setProject(data);
-        if (data.buildings && data.buildings.length > 0) {
+        if (data && data.buildings && data.buildings.length > 0) {
           setSelectedBuildingId(data.buildings[0].id);
         }
       }
@@ -173,11 +252,11 @@ export default function SLDPage() {
     });
   }, [project]);
 
-  // Single Line Overview Full DSL
+  // Single Line Overview Full DSL (deferred until overview tab is active)
   const overviewDsl = useMemo(() => {
-    if (!project) return '';
+    if (!project || activeTab !== 'sld') return '';
     return generateSLD(project);
-  }, [project]);
+  }, [project, activeTab]);
 
   // Select node & auto-switch canvas page if node belongs to a floor
   const handleSelectNode = useCallback(
@@ -686,78 +765,7 @@ export default function SLDPage() {
     svg.style.height = 'auto';
   };
 
-  const repositionLabels = (svg: SVGSVGElement) => {
-    const texts = svg.querySelectorAll('text');
-    if (texts.length === 0) return;
-
-    const busLines: number[] = [];
-    const mcbSymbols: { cx: number; cy: number; topY: number; botY: number; rightX: number }[] = [];
-    svg.querySelectorAll('line').forEach((line) => {
-      const x1 = parseFloat(line.getAttribute('x1') || '0');
-      const y1 = parseFloat(line.getAttribute('y1') || '0');
-      const x2 = parseFloat(line.getAttribute('x2') || '0');
-      const y2 = parseFloat(line.getAttribute('y2') || '0');
-      if (y1 === y2 && Math.abs(x2 - x1) > 200) {
-        busLines.push(y1);
-      }
-      if (x1 !== x2 && y1 !== y2 && Math.abs(y2 - y1) > 5 && Math.abs(x2 - x1) > 5) {
-        mcbSymbols.push({
-          cx: (x1 + x2) / 2,
-          cy: (y1 + y2) / 2,
-          topY: Math.min(y1, y2),
-          botY: Math.max(y1, y2),
-          rightX: Math.max(x1, x2),
-        });
-      }
-    });
-
-    if (mcbSymbols.length === 0) return;
-
-    texts.forEach((text) => {
-      const bbox = text.getBBox();
-      const tx = bbox.x + bbox.width / 2;
-      const ty = bbox.y + bbox.height / 2;
-      const content = text.textContent?.trim() || '';
-
-      if (
-        content.includes('Single Line') ||
-        content.includes('MDB Bus') ||
-        content.includes('Utility') ||
-        content.includes('400V') ||
-        content.includes('Sub-Panel') ||
-        content === 'DB'
-      )
-        return;
-
-      // Prevent cable tags (e.g. Wf1a, Wf1b) and their dash placeholders from overlapping horizontal feeder paths (y≈281)
-      if (/^Wf\d+[a-z]$/i.test(content)) {
-        const currentY = parseFloat(text.getAttribute('y') || String(ty));
-        text.setAttribute('y', String(currentY - 10));
-        return;
-      }
-      if (content === '—') {
-        text.setAttribute('opacity', '0');
-        return;
-      }
-
-      let nearestMCB: (typeof mcbSymbols)[0] | null = null;
-      let minDist = Infinity;
-      for (const mcb of mcbSymbols) {
-        const dx = Math.abs(tx - mcb.cx);
-        const dy = Math.abs(ty - mcb.cy);
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < 100 && dist < minDist) {
-          minDist = dist;
-          nearestMCB = mcb;
-        }
-      }
-
-      if (nearestMCB) {
-        text.setAttribute('x', String(nearestMCB.rightX + 14));
-        text.setAttribute('text-anchor', 'start');
-      }
-    });
-  };
+  const repositionLabels = repositionSldLabels;
 
   useEffect(() => {
     if (activeTab === 'sld') return;
@@ -1148,6 +1156,8 @@ export default function SLDPage() {
           selectedComponent={selectedComponent}
           activeStatus={activeStatus}
           updateStatus={updateStatus}
+          isCollapsed={isInspectorCollapsed}
+          onToggleCollapse={() => setIsInspectorCollapsed((prev) => !prev)}
         />
       </div>
 

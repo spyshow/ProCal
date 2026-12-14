@@ -21,6 +21,7 @@ import { computeFloorRiserVd, type RiserFloorVd } from '@/lib/calculations/riser
 import { convertSvgElementToDxf, downloadDxfFile } from '@/lib/dxf/svg-to-dxf';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import type { Building, FloorDesign, Project } from '@/types';
+import { hydrateProjectRelations } from '@/lib/project-relations';
 import WorkflowStepper from '@/components/layout/WorkflowStepper';
 import { AccessRestricted } from '@/components/AccessRestricted';
 import { ReadOnlyBanner } from '@/components/ReadOnlyBanner';
@@ -72,8 +73,8 @@ export default function RiserPage() {
     try {
       const res = await fetch(`/api/projects/${selectedProjectId}`, { signal });
       if (res.ok && !signal?.aborted) {
-        const data = await res.json();
-        if (!signal?.aborted) {
+        const data = hydrateProjectRelations(await res.json());
+        if (!signal?.aborted && data) {
           setProject(data);
           if (!selectedBuilding && data.buildings.length > 0) setSelectedBuilding(data.buildings[0].id);
         }

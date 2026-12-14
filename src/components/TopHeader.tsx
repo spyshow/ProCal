@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useProject } from '@/context/ProjectContext';
@@ -27,27 +27,25 @@ import { cn } from '@/lib/utils';
 import { setSelectedProjectCookie } from '@/lib/project-selection';
 import { useUpgradeTrialProject } from '@/hooks/useUpgradeTrialProject';
 
-interface Project {
-  id: string;
-  name: string;
-  clientName?: string;
-  isTrial?: boolean;
-  isOwner?: boolean;
-}
-
 export function TopHeader() {
   const pathname = usePathname();
   const router = useRouter();
-  const { selectedProject, selectProject, currentMemberRole } = useProject();
+  const {
+    selectedProjectId,
+    selectedProject,
+    projects,
+    projectsLoading,
+    selectProject,
+    refreshProjects,
+    prefetchProject,
+    currentMemberRole,
+  } = useProject();
   const { user: currentUser } = useUser();
   const { upgrading, upgradeTrialProject } = useUpgradeTrialProject();
   const { t, isRtl } = useTranslation();
 
   // Project Switcher Dropdown State
   const [projectOpen, setProjectOpen] = useState(false);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [fetchingProjects, setFetchingProjects] = useState(false);
-  const [projectError, setProjectError] = useState<string | null>(null);
   const [projectSearch, setProjectSearch] = useState('');
   const projectDropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -58,27 +56,11 @@ export function TopHeader() {
   const [loggingOut, setLoggingOut] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
-  // Load projects list on demand
-  const loadProjects = useCallback(async () => {
-    if (projects.length > 0 || fetchingProjects) return;
-    setFetchingProjects(true);
-    setProjectError(null);
-    try {
-      const res = await fetch('/api/projects?all=true', { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      setProjects(Array.isArray(data) ? data : (data.projects ?? []));
-    } catch (err) {
-      console.error('Failed to load projects:', err);
-      setProjectError('Could not load projects');
-    } finally {
-      setFetchingProjects(false);
-    }
-  }, [projects.length, fetchingProjects]);
-
   const handleToggleProject = () => {
     if (!projectOpen) {
-      loadProjects();
+      if (projects.length === 0 && !projectsLoading) {
+        void refreshProjects();
+      }
       setTimeout(() => searchInputRef.current?.focus(), 50);
     }
     setProjectOpen((prev) => !prev);
@@ -127,27 +109,42 @@ export function TopHeader() {
     }
   };
 
-  const filteredProjects = projects.filter((p) =>
-    p.name.toLowerCase().includes(projectSearch.toLowerCase()) ||
-    (p.clientName && p.clientName.toLowerCase().includes(projectSearch.toLowerCase()))
-  );
+  const activeSummary = selectedProjectId
+    ? projects.find((p) => p.id === selectedProjectId)
+    : undefined;
+  const activeProjectName =
+    (selectedProject?.id === selectedProjectId
+      ? selectedProject?.name
+      : activeSummary?.name) ??
+    selectedProject?.name ??
+    t('nav.selectProject', 'Select Project');
+  const activeIsTrial =
+    selectedProject?.id === selectedProjectId
+      ? selectedProject?.isTrial
+      : activeSummary?.isTrial;
+
+  const filteredProjects = projects.filter((p) => {
+    const q = projectSearch.toLowerCase();
+    const clientLabel = p.clientName ?? p.client ?? '';
+    return p.name.toLowerCase().includes(q) || clientLabel.toLowerCase().includes(q);
+  });
 
   return (
-    <header className="h-12 flex-shrink-0 bg-[var(--sidebar-bg,rgba(3,7,18,0.92))] backdrop-blur-md border-b border-[var(--sidebar-border,rgba(31,41,55,0.8))] px-3 sm:px-4 flex items-center justify-between z-30 select-none print:hidden">
+    <header className="h-12 flex-shrink-0 bg-[var(--sidebar-bg,rgba(3,7,18,0.92))] backdrop-blur-md border-b border-[var(--sidebar-border,rgba(31,41,55,0.8))] px-3 sm:px-4 flex items-center justify-between gap-2 z-30 select-none print:hidden">
       {/* LEFT / START: Active Project Switcher & Role Badge */}
-      <div className="flex items-center gap-2 min-w-0" ref={projectDropdownRef}>
-        <div className="relative" data-tour="project-selector">
+      <div className="flex items-center gap-2 min-w-0 flex-1" ref={projectDropdownRef}>
+        <div className="relative flex items-center gap-2 min-w-0 max-w-full" data-tour="project-selector">
           <button
             type="button"
             onClick={handleToggleProject}
             className={cn(
-              "flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all duration-150 outline-none focus:ring-1 focus:ring-orange-500 max-w-[320px] sm:max-w-[420px]",
+              "flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all duration-150 outline-none focus:ring-1 focus:ring-orange-500 max-w-[180px] sm:max-w-[240px] lg:max-w-[300px] xl:max-w-[380px] min-w-0",
               "bg-[var(--card-bg-subtle,rgba(17,24,39,0.7))] hover:bg-[var(--card-bg,#0b0f19)]",
               projectOpen
                 ? "border-orange-500/50 shadow-[0_0_12px_rgba(234,88,12,0.15)] ring-1 ring-orange-500/30"
                 : "border-[var(--border-color,#1f2937)] hover:border-orange-500/30"
             )}
-            title={selectedProject ? selectedProject.name : t('nav.selectProject', 'Select Project')}
+            title={activeProjectName}
             aria-expanded={projectOpen}
           >
             <div className="w-5 h-5 rounded flex items-center justify-center bg-orange-500/15 border border-orange-500/30 shrink-0">
@@ -156,9 +153,9 @@ export function TopHeader() {
 
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
               <span className="truncate text-xs font-semibold text-[var(--foreground-color,#f8fafc)]">
-                {selectedProject ? selectedProject.name : t('nav.selectProject', 'Select Project')}
+                {activeProjectName}
               </span>
-              {selectedProject?.isTrial && (
+              {activeIsTrial && (
                 <span className="px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold bg-amber-500/15 text-amber-500 border border-amber-500/30 shrink-0">
                   Trial
                 </span>
@@ -216,13 +213,9 @@ export function TopHeader() {
 
               {/* Projects List */}
               <div className="p-1 max-h-56 overflow-y-auto custom-scrollbar">
-                {fetchingProjects ? (
+                {projectsLoading && projects.length === 0 ? (
                   <div className="px-3 py-3 text-xs text-center text-[var(--table-header-color,#9ca3af)] animate-pulse">
                     {t('common.loading', 'Loading projects...')}
-                  </div>
-                ) : projectError ? (
-                  <div className="px-3 py-3 text-xs text-center text-rose-400">
-                    {projectError}
                   </div>
                 ) : filteredProjects.length === 0 ? (
                   <div className="px-3 py-3 text-xs text-center text-[var(--table-header-color,#9ca3af)]">
@@ -230,12 +223,15 @@ export function TopHeader() {
                   </div>
                 ) : (
                   filteredProjects.map((p) => {
-                    const isSelected = selectedProject?.id === p.id;
+                    const isSelected = (selectedProjectId ?? selectedProject?.id) === p.id;
+                    const clientLabel = p.clientName ?? p.client;
                     return (
                       <button
                         key={p.id}
                         type="button"
                         onClick={() => handleSelectProject(p.id)}
+                        onMouseEnter={() => void prefetchProject(p.id)}
+                        onFocus={() => void prefetchProject(p.id)}
                         className={cn(
                           "w-full text-start px-2.5 py-2 rounded-lg text-xs transition-colors duration-100 flex items-center justify-between group",
                           isSelected
@@ -245,9 +241,9 @@ export function TopHeader() {
                       >
                         <div className="flex flex-col min-w-0 flex-1 pr-2">
                           <span className="truncate font-medium">{p.name}</span>
-                          {p.clientName && (
+                          {clientLabel && (
                             <span className="text-[10px] text-[var(--table-header-color,#9ca3af)] truncate">
-                              {p.clientName}
+                              {clientLabel}
                             </span>
                           )}
                         </div>

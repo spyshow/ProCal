@@ -979,6 +979,17 @@ html[data-theme="warm"] .bg-dot-pattern {
   transition: padding 0.15s ease;
 }
 
+@media (max-width: 1440px) {
+  .cable-schedule-table th {
+    padding: 6px 4px;
+    font-size: 0.65rem;
+  }
+  .cable-schedule-table td {
+    padding: 5px 4px;
+    font-size: 0.7rem;
+  }
+}
+
 @media (min-width: 1600px) {
   .cable-schedule-table th {
     padding: 9px 8px;

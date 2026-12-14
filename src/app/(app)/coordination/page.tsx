@@ -4,6 +4,9 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useTranslation } from '@/i18n';
 import { useProject } from '@/context/ProjectContext';
+import { fetchEquipmentCatalog } from '@/hooks/useEquipmentCatalog';
+import { fetchBreakerSettings, invalidateBreakerSettingsCache } from '@/hooks/useBreakerData';
+import { hydrateProjectRelations } from '@/lib/project-relations';
 import {
   Shield,
   AlertTriangle,
@@ -113,26 +116,17 @@ export default function CoordinationPage() {
   // Load equipment catalog
   const loadEquipment = useCallback(async () => {
     try {
-      const res = await fetch(`/api/equipment?category=ACB,MCCB,MCB`);
-      if (res.ok) {
-        const data = await res.json();
-        setEquipment(data);
-      }
+      const data = await fetchEquipmentCatalog('category=ACB,MCCB,MCB');
+      setEquipment(data);
     } catch (err) {
       console.error(err);
     }
   }, []);
 
-  const loadBreakerSettings = useCallback(async () => {
+  const loadBreakerSettings = useCallback(async (force = false) => {
     try {
-      const res = await fetch(`/api/breaker-settings?t=${Date.now()}`, {
-        cache: 'no-store',
-        headers: { 'Cache-Control': 'no-cache' },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setBreakerSettings(data);
-      }
+      const data = await fetchBreakerSettings(force);
+      setBreakerSettings(data as any[]);
     } catch (err) {
       console.error(err);
     }
@@ -810,6 +804,8 @@ export default function CoordinationPage() {
             }),
           });
         }
+        invalidateBreakerSettingsCache();
+        await loadBreakerSettings(true);
       } else if (sug.type === 'DIRECT_MDB_FEED') {
         let floorDesignId = selectedFeeder.floorDesignId;
         if (!floorDesignId && bldg) {
@@ -869,6 +865,8 @@ export default function CoordinationPage() {
                 ii: resolved.frameSize * 10,
               }),
             });
+            invalidateBreakerSettingsCache();
+            await loadBreakerSettings(true);
           }
         } else if (selectedFeeder.buildingLoadId) {
           await fetch(`/api/building-loads/${selectedFeeder.buildingLoadId}`, {
@@ -963,7 +961,8 @@ export default function CoordinationPage() {
           });
         }
 
-        await loadBreakerSettings();
+        invalidateBreakerSettingsCache();
+        await loadBreakerSettings(true);
       }
 
       await refreshProject();
@@ -972,7 +971,7 @@ export default function CoordinationPage() {
         headers: { 'Cache-Control': 'no-cache' },
       });
       if (res.ok) {
-        const updated = await res.json();
+        const updated = hydrateProjectRelations(await res.json());
         setProject(updated);
       }
     } catch (err) {

@@ -3,6 +3,7 @@
 import { useMemo, useState, useEffect } from 'react';
 import { createFindBreaker, type FindBreaker } from '@/lib/calculations/feeders';
 import { useEquipmentCatalog } from '@/hooks/useEquipmentCatalog';
+import { fetchBreakerSettings } from '@/hooks/useBreakerData';
 import type { BreakerSettingItem } from '@/lib/reports/aggregates';
 import BreakerScheduleTable, { type BreakerScheduleTableProps } from './BreakerScheduleTable';
 
@@ -21,10 +22,15 @@ export default function BreakerSchedule({
 
   useEffect(() => {
     if (preloadedBreakerSettings) return;
-    fetch(`/api/breaker-settings?t=${Date.now()}`, { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => setInternalBreakerSettings(data))
+    let cancelled = false;
+    fetchBreakerSettings()
+      .then((data) => {
+        if (!cancelled) setInternalBreakerSettings(data);
+      })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [preloadedBreakerSettings]);
 
   const breakerSettings = preloadedBreakerSettings || internalBreakerSettings;

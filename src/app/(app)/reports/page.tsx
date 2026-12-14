@@ -33,6 +33,7 @@ import ShortCircuitSchedule from '@/components/report/ShortCircuitSchedule';
 import type { Project, ProjectRevision, ReportTab } from '@/types';
 import { createFindBreaker, type FindBreaker } from '@/lib/calculations/feeders';
 import { useEquipmentCatalog } from '@/hooks/useEquipmentCatalog';
+import { useBreakerSettings } from '@/hooks/useBreakerData';
 import WorkflowStepper from '@/components/layout/WorkflowStepper';
 import { AccessRestricted } from '@/components/AccessRestricted';
 import { ReadOnlyBanner } from '@/components/ReadOnlyBanner';
@@ -51,6 +52,8 @@ export default function ReportsPage() {
   const [showRevisions, setShowRevisions] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [printMounted, setPrintMounted] = useState(false);
+  const pendingPrintActionRef = useRef<'print' | 'pdf' | null>(null);
 
   useEffect(() => {
     if (selectedProject && selectedProject.id === selectedProjectId) {
@@ -126,17 +129,7 @@ export default function ReportsPage() {
     loadRevisions();
   }, [loadRevisions]);
 
-  const [breakerSettings, setBreakerSettings] = useState<any[]>([]);
-
-  useEffect(() => {
-    fetch(`/api/breaker-settings?t=${Date.now()}`, {
-      cache: 'no-store',
-      headers: { 'Cache-Control': 'no-cache' },
-    })
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => setBreakerSettings(data))
-      .catch(() => {});
-  }, []);
+  const { breakerSettings } = useBreakerSettings();
 
   const catalogQuery = useMemo(() => {
     const params = new URLSearchParams();
@@ -183,7 +176,7 @@ export default function ReportsPage() {
 
   const printRef = useRef<HTMLDivElement>(null);
 
-  const handlePrint = useReactToPrint({
+  const triggerPrint = useReactToPrint({
     contentRef: printRef,
     documentTitle: project?.name ? `${project.name} - Executive Engineering Package` : 'Report',
     pageStyle: `
@@ -299,7 +292,7 @@ export default function ReportsPage() {
     `,
   });
 
-  const handleDownloadPdf = async () => {
+  const executeDownloadPdf = useCallback(async () => {
     if (!project) return;
     setDownloadingPdf(true);
     try {
@@ -373,6 +366,36 @@ export default function ReportsPage() {
     } finally {
       setDownloadingPdf(false);
     }
+  }, [project]);
+
+  useEffect(() => {
+    if (!printMounted || !pendingPrintActionRef.current) return;
+    const action = pendingPrintActionRef.current;
+    pendingPrintActionRef.current = null;
+    if (action === 'print') {
+      triggerPrint();
+    } else if (action === 'pdf') {
+      void executeDownloadPdf();
+    }
+  }, [printMounted, triggerPrint, executeDownloadPdf]);
+
+  const handlePrint = () => {
+    if (!printMounted) {
+      pendingPrintActionRef.current = 'print';
+      setPrintMounted(true);
+      return;
+    }
+    triggerPrint();
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!project) return;
+    if (!printMounted) {
+      pendingPrintActionRef.current = 'pdf';
+      setPrintMounted(true);
+      return;
+    }
+    await executeDownloadPdf();
   };
 
   const pageHeader = (
@@ -521,6 +544,9 @@ export default function ReportsPage() {
               buildingId={selectedBuilding ?? undefined}
               manufacturer={preferredManufacturer}
               showHeader={false}
+              equipment={equipment}
+              breakerSettings={breakerSettings}
+              findBreaker={findBreaker}
             />
           </div>
         );
@@ -560,7 +586,14 @@ export default function ReportsPage() {
               title={project.name}
               subtitle="BILL OF MATERIALS & PROCUREMENT SCHEDULE"
             />
-            <BOMSchedule project={project} buildingId={selectedBuilding ?? undefined} showHeader={false} />
+            <BOMSchedule
+              project={project}
+              buildingId={selectedBuilding ?? undefined}
+              showHeader={false}
+              equipment={equipment}
+              breakerSettings={breakerSettings}
+              findBreaker={findBreaker}
+            />
           </div>
         );
     }
@@ -640,7 +673,8 @@ export default function ReportsPage() {
       </div>
 
       {/* ========== PRINT-ONLY: FULL COMPREHENSIVE REPORT PACKAGE ========== */}
-      {/* Rendered into react-to-print iframe with clean A4 page breaks */}
+      {/* Mounted lazily when Print / Download PDF is triggered */}
+      {printMounted && (
       <div ref={printRef} id="print-all-tabs" className="hidden print:block w-full">
         {/* Page 1: Executive Cover Page */}
           <CoverPage
@@ -674,7 +708,7 @@ export default function ReportsPage() {
         {/* Page 5: Breakers & Selectivity Protection Schedule */}
         <div style={{ pageBreakBefore: 'always', breakBefore: 'page' }} className="print-page-container w-full p-2 bg-white text-slate-900">
           <ReportHeader project={project} companyName={company.companyName} companyLogoUrl={company.logoUrl} title={project.name} subtitle="CIRCUIT BREAKERS & SELECTIVITY PROTECTION SCHEDULE" />
-          <BreakerSchedule project={project} buildingId={selectedBuilding ?? undefined} manufacturer={preferredManufacturer} showHeader={false} />
+          <BreakerSchedule project={project} buildingId={selectedBuilding ?? undefined} manufacturer={preferredManufacturer} showHeader={false} equipment={equipment} breakerSettings={breakerSettings} findBreaker={findBreaker} />
         </div>
 
         {/* Page 6: Voltage Drop & Compliance Analysis */}
@@ -692,9 +726,10 @@ export default function ReportsPage() {
         {/* Page 8: Bill of Materials & Equipment Procurement */}
         <div style={{ pageBreakBefore: 'always', breakBefore: 'page' }} className="print-page-container w-full p-2 bg-white text-slate-900">
           <ReportHeader project={project} companyName={company.companyName} companyLogoUrl={company.logoUrl} title={project.name} subtitle="BILL OF MATERIALS & PROCUREMENT SCHEDULE" />
-          <BOMSchedule project={project} buildingId={selectedBuilding ?? undefined} showHeader={false} />
+          <BOMSchedule project={project} buildingId={selectedBuilding ?? undefined} showHeader={false} equipment={equipment} breakerSettings={breakerSettings} findBreaker={findBreaker} />
         </div>
       </div>
+      )}
     </div>
   );
 }

@@ -1,17 +1,14 @@
 'use client';
 /* eslint-disable react-hooks/set-state-in-effect, @typescript-eslint/no-explicit-any */
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useProject } from '@/context/ProjectContext';
 import { usePathname, useRouter } from 'next/navigation';
 import { recalculateCable } from '@/lib/sld/cable-editor';
 import { cablePatchUrl, upsizeBody, fieldEditBody } from '@/lib/sld/cablePersist';
 import {
-  parseMm2,
   parseCableSize,
   formatCableSize,
-  formatCableSizeFor,
-  calculateCableAmpacity,
   getItemCableLength,
   getBuildingLoadCableLength,
   getRiserCableLength,
@@ -21,34 +18,41 @@ import { calculateThreePhaseCurrent } from '@/lib/calculations/loads';
 import { codeOf } from '@/lib/calculations/codes';
 import { isThreePhaseForItem, computeFeeders, createFindBreaker } from '@/lib/calculations/feeders';
 import { phaseBalance } from '@/lib/calculations/phaseBalance';
-import MethodSelector from '@/components/MethodSelector';
-import InfoTooltip from '@/components/InfoTooltip';
 import {
   CableDefaultsDrawer,
   CableSummaryCards,
   CableUnsavedDialog,
 } from '@/components/cable-schedule/CableSchedulePanels';
+import { CableScheduleRow } from '@/components/cable-schedule/CableScheduleRow';
 import {
   type CableEntry,
   resolveVdLimits,
   isLightingItem,
-  CableLengthInput,
 } from '@/components/cable-schedule/cable-schedule-types';
 import { useTranslation } from '@/i18n';
 import { PageSkeleton } from '@/components/ui/skeleton';
-import { Cable, RefreshCw, AlertTriangle, Check, Settings, SlidersHorizontal, Save, HelpCircle } from 'lucide-react';
+import { Cable, RefreshCw, AlertTriangle, SlidersHorizontal, Save, HelpCircle } from 'lucide-react';
 import type { Project } from '@/types';
 import WorkflowStepper from '@/components/layout/WorkflowStepper';
 import { AccessRestricted } from '@/components/AccessRestricted';
 import { ReadOnlyBanner } from '@/components/ReadOnlyBanner';
 import { QAReviewDrawer } from '@/components/QAReviewDrawer';
-import { TraceableCell } from '@/components/common/TraceableCell';
-import {
-  buildDesignCurrentTrace,
-  buildCableAmpacityTrace,
-  buildVoltageDropTrace,
-} from '@/lib/calculations/trace-engine';
 
+
+function readStorage(key: string): string | null {
+  try {
+    if (
+      typeof window !== 'undefined' &&
+      typeof localStorage !== 'undefined' &&
+      typeof localStorage.getItem === 'function'
+    ) {
+      return localStorage.getItem(key);
+    }
+  } catch {
+    // ignore storage errors in restricted contexts
+  }
+  return null;
+}
 
 export default function CableSchedulePage() {
   const { selectedProjectId, selectedProject, loading: contextLoading, refreshProject, mutateProject, canView, canEdit } = useProject();
@@ -58,42 +62,31 @@ export default function CableSchedulePage() {
   const [project, setProject] = useState<Project | null>(selectedProject);
   const [loading, setLoading] = useState(!selectedProject);
   const [cables, setCables] = useState<CableEntry[]>([]);
-  const [selectedBuilding, setSelectedBuilding] = useState<string | null>(null);
+  const cablesRef = useRef<CableEntry[]>([]);
+  cablesRef.current = cables;
+  const [selectedBuilding, setSelectedBuilding] = useState<string | null>(() => selectedProject?.buildings?.[0]?.id ?? null);
+  const lastProjectIdRef = useRef<string | null>(selectedProject?.id ?? null);
   const [showSettings, setShowSettings] = useState(false);
   const [saving, setSaving] = useState(false);
   const [applyingDefaults, setApplyingDefaults] = useState(false);
   const [defaultMaxCableSize, setDefaultMaxCableSize] = useState<number>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('procal-default-max-cable-size');
-      if (saved) return parseInt(saved, 10) || 300;
-    }
-    return 300;
+    const saved = readStorage('procal-default-max-cable-size');
+    return saved ? parseInt(saved, 10) || 300 : 300;
   });
-  const [defaultMethod, setDefaultMethod] = useState<string>(() => {
-    if (typeof window !== 'undefined') return localStorage.getItem('procal-default-method') || 'C';
-    return 'C';
-  });
-  const [defaultInsulation, setDefaultInsulation] = useState<'PVC' | 'XLPE'>(() => {
-    if (typeof window !== 'undefined') return (localStorage.getItem('procal-default-insulation') as 'PVC' | 'XLPE') || 'XLPE';
-    return 'XLPE';
-  });
-  const [defaultMaterial, setDefaultMaterial] = useState<'copper' | 'aluminum'>(() => {
-    if (typeof window !== 'undefined') return (localStorage.getItem('procal-default-material') as 'copper' | 'aluminum') || 'copper';
-    return 'copper';
-  });
+  const [defaultMethod, setDefaultMethod] = useState<string>(() => readStorage('procal-default-method') || 'C');
+  const [defaultInsulation, setDefaultInsulation] = useState<'PVC' | 'XLPE'>(
+    () => (readStorage('procal-default-insulation') as 'PVC' | 'XLPE') || 'XLPE'
+  );
+  const [defaultMaterial, setDefaultMaterial] = useState<'copper' | 'aluminum'>(
+    () => (readStorage('procal-default-material') as 'copper' | 'aluminum') || 'copper'
+  );
   const [defaultAmbientTemp, setDefaultAmbientTemp] = useState<number>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('procal-default-ambient-temp');
-      if (saved) return parseFloat(saved) || 30;
-    }
-    return 30;
+    const saved = readStorage('procal-default-ambient-temp');
+    return saved ? parseFloat(saved) || 30 : 30;
   });
   const [defaultGroupingCount, setDefaultGroupingCount] = useState<number>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('procal-default-grouping-count');
-      if (saved) return parseInt(saved) || 1;
-    }
-    return 1;
+    const saved = readStorage('procal-default-grouping-count');
+    return saved ? parseInt(saved, 10) || 1 : 1;
   });
   const [showNavDialog, setShowNavDialog] = useState(false);
   const pendingNavigation = useRef<string | null>(null);
@@ -133,13 +126,16 @@ export default function CableSchedulePage() {
     return () => document.removeEventListener('click', handleClick, true);
   }, [hasUnsavedChanges, pathname]);
 
-  // Sync with context project to avoid duplicate network calls
+  // Sync with context project to avoid duplicate network calls; default to first building on project load/switch
   useEffect(() => {
     if (selectedProject && selectedProject.id === selectedProjectId) {
       setProject(selectedProject);
-      // If a specific building was selected that doesn't exist in the project, reset to all buildings (null)
-      if (selectedBuilding && !selectedProject.buildings.some(b => b.id === selectedBuilding)) {
-        setSelectedBuilding(null);
+      const isNewProject = lastProjectIdRef.current !== selectedProject.id;
+      lastProjectIdRef.current = selectedProject.id;
+      if (isNewProject) {
+        setSelectedBuilding(selectedProject.buildings?.[0]?.id ?? null);
+      } else if (selectedBuilding && !selectedProject.buildings.some(b => b.id === selectedBuilding)) {
+        setSelectedBuilding(selectedProject.buildings?.[0]?.id ?? null);
       }
       setLoading(false);
     }
@@ -541,8 +537,8 @@ export default function CableSchedulePage() {
     setCables(cableList);
   }, [project, selectedBuilding, defaultAmbientTemp, defaultGroupingCount, defaultInsulation, defaultMaterial, defaultMethod, defaultMaxCableSize]);
 
-  const updateCableField = (id: string, field: string, value: any) => {
-    const c = cables.find((item) => item.id === id);
+  const updateCableField = useCallback((id: string, field: string, value: any) => {
+    const c = cablesRef.current.find((item) => item.id === id);
     if (!c) return;
 
     // Guard against redundant triggers (e.g. unchanged value)
@@ -718,7 +714,7 @@ export default function CableSchedulePage() {
       }
       return next;
     });
-  };
+  }, [project, defaultMaxCableSize, mutateProject]);
 
   const recalculateAll = () => {
     const limits = resolveVdLimits(project);
@@ -972,9 +968,9 @@ export default function CableSchedulePage() {
     }
   };
 
-  const cablesNeedingUpsize = cables.filter(c => c.changed);
+  const cablesNeedingUpsize = useMemo(() => cables.filter(c => c.changed), [cables]);
 
-  const cablesByFloor = cables.reduce((acc, cable) => {
+  const cablesByFloor = useMemo(() => cables.reduce((acc, cable) => {
     let key: string;
     const subKey =
       cable.kind === 'incomer'
@@ -992,9 +988,9 @@ export default function CableSchedulePage() {
     if (!acc[key]) acc[key] = [];
     acc[key].push(cable);
     return acc;
-  }, {} as Record<string, CableEntry[]>);
+  }, {} as Record<string, CableEntry[]>), [cables, selectedBuilding, project?.buildings.length]);
 
-  const floorKeys = Object.keys(cablesByFloor).sort((a, b) => {
+  const floorKeys = useMemo(() => Object.keys(cablesByFloor).sort((a, b) => {
     if (!selectedBuilding && (project?.buildings.length ?? 0) > 1) {
       const [bldgA, subA] = a.split(' — ');
       const [bldgB, subB] = b.split(' — ');
@@ -1021,7 +1017,7 @@ export default function CableSchedulePage() {
     if (a === 'SDBs') return -1;
     if (b === 'SDBs') return 1;
     return parseInt(a.replace('Floor ', ''), 10) - parseInt(b.replace('Floor ', ''), 10);
-  });
+  }), [cablesByFloor, selectedBuilding, project?.buildings]);
 
   if (selectedProject && !canView('cableSchedule')) {
     return <AccessRestricted pageTitle="Cable Schedule" />;
@@ -1209,330 +1205,15 @@ export default function CableSchedulePage() {
                 </thead>
                 <tbody className="divide-y divide-[var(--border-color,#1f2937)]">
                   {groupCables.map((c) => (
-                    <tr key={c.id} className="hover:bg-[var(--card-bg-subtle)] transition-colors">
-                      {/* Circuit Name & Tag combined */}
-                      <td className="text-center sticky start-0 z-10">
-                        <div className="flex flex-col items-center justify-center">
-                          <span className="font-semibold text-[var(--foreground-color,#f8fafc)] text-xs">{c.name}</span>
-                          <div className="flex items-center justify-center gap-1.5 mt-0.5">
-                            <span className="font-mono text-[10px] text-[var(--table-header-color,#64748b)] bg-[var(--card-bg-subtle)] border border-[var(--border-color,#1f2937)] px-1.5 py-0.5 rounded">
-                              {c.cableName}
-                            </span>
-                            {!selectedBuilding && (
-                              <span className="text-[10px] text-[var(--table-header-color,#64748b)] font-medium">{c.building}</span>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Load Current */}
-                      <td className="text-center font-mono">
-                        <TraceableCell
-                          getTrace={() =>
-                            buildDesignCurrentTrace({
-                              loadName: `${c.building} - ${c.name}`,
-                              powerKw: c.isThreePhase
-                                ? (Math.sqrt(3) * (project?.voltage || 400) * c.current * (project?.powerFactor || 0.85)) / 1000
-                                : ((project?.voltage ? project.voltage / Math.sqrt(3) : 230) * c.current * (project?.powerFactor || 0.85)) / 1000,
-                              powerFactor: project?.powerFactor || 0.85,
-                              voltageV: c.isThreePhase ? (project?.voltage || 400) : Math.round((project?.voltage || 400) / Math.sqrt(3)),
-                              isThreePhase: c.isThreePhase,
-                              calculatedCurrentA: c.current,
-                              calculationStandard: selectedProject?.calculationStandard || project?.calculationStandard,
-                            })
-                          }
-                        >
-                          <div className="flex items-center justify-center gap-1.5">
-                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                              c.isThreePhase ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30' : 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30'
-                            }`} title={c.isThreePhase ? '3-Phase' : '1-Phase'}>
-                              {c.isThreePhase ? '3Ø' : '1Ø'}
-                            </span>
-                            <span className="font-bold text-[var(--foreground-color,#f8fafc)] text-xs">{c.current.toFixed(1)}A</span>
-                          </div>
-                        </TraceableCell>
-                      </td>
-
-                      {/* Runs */}
-                      <td className="text-center">
-                        <select
-                          value={c.parallelRuns || 1}
-                          onChange={(e) => updateCableField(c.id, 'runs', parseInt(e.target.value, 10) || 1)}
-                          className="bg-[var(--input-bg)] hover:bg-[var(--card-bg-subtle)] border border-[var(--border-color,#1f2937)] hover:border-orange-500/40 rounded-md px-2 py-1 text-xs text-[var(--foreground-color,#f8fafc)] font-mono font-bold transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-orange-500 shadow-2xs"
-                          title="Runs per phase"
-                        >
-                          {Array.from(new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, c.parallelRuns || 1]))
-                            .sort((a, b) => a - b)
-                            .map((num) => (
-                              <option key={num} value={num}>{num}x</option>
-                            ))}
-                        </select>
-                      </td>
-
-                      {/* Size */}
-                      <td className="text-center font-mono font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap text-xs">
-                        <TraceableCell
-                          getTrace={() => {
-                            const amp = calculateCableAmpacity(c.cableSize, c.isThreePhase, {
-                              material: c.material,
-                              insulation: c.insulation,
-                              ambientTemp: c.ambientTemp,
-                              groupingCount: c.groupingCount,
-                              installMethod: c.method,
-                              parallelRuns: c.parallelRuns || 1,
-                              code: codeOf(selectedProject?.calculationStandard || project?.calculationStandard),
-                            });
-                            const sysVolt = c.isThreePhase ? (project?.voltage || 400) : Math.round((project?.voltage || 400) / Math.sqrt(3));
-                            return buildCableAmpacityTrace({
-                              circuitName: `${c.building} - ${c.name}`,
-                              cableSizeMm2: c.cableSize,
-                              parallelRuns: c.parallelRuns || 1,
-                              material: c.material,
-                              insulation: c.insulation,
-                              installMethod: `Method ${c.method}`,
-                              ambientTempC: c.ambientTemp,
-                              groupingCount: c.groupingCount,
-                              tempFactor: amp.tempFactor ?? 1.0,
-                              groupFactor: amp.groupFactor ?? 1.0,
-                              nominalAmpacityPerRun: amp.singleNominalAmpacity,
-                              deratedAmpacityPerRun: amp.singleDeratedAmpacity,
-                              totalDeratedAmpacity: amp.deratedAmpacity,
-                              breakerSizeA: c.breakerSize,
-                              designCurrentA: c.current,
-                              calculationStandard: selectedProject?.calculationStandard || project?.calculationStandard,
-                              isThreePhase: c.isThreePhase,
-                              lengthM: c.length,
-                              voltageDropPercent: c.newVD ?? undefined,
-                              maxDropPercentLimit: project?.maxVoltageDropPower || 5.0,
-                              powerFactor: project?.powerFactor || 0.85,
-                              systemVoltageV: sysVolt,
-                            });
-                          }}
-                        >
-                          {formatCableSizeFor(c.formattedSize || c.cableSize, selectedProject?.calculationStandard)}
-                        </TraceableCell>
-                      </td>
-
-                      {/* Method */}
-                      <td className="text-center">
-                        <MethodSelector
-                          value={c.method}
-                          onChange={(method) => updateCableField(c.id, 'method', method)}
-                          compact
-                          standard={selectedProject?.calculationStandard || project?.calculationStandard}
-                        />
-                      </td>
-
-                      {/* Insulation */}
-                      <td className="text-center">
-                        <select
-                          value={c.insulation}
-                          onChange={(e) => updateCableField(c.id, 'insulation', e.target.value)}
-                          className="bg-[var(--input-bg)] hover:bg-[var(--card-bg-subtle)] border border-[var(--border-color,#1f2937)] hover:border-orange-500/40 rounded-md px-1.5 py-1 text-[11px] text-[var(--foreground-color,#f8fafc)] font-medium cursor-pointer focus:outline-none focus:ring-1 focus:ring-orange-500 shadow-2xs"
-                        >
-                          <option value="XLPE">XLPE</option>
-                          <option value="PVC">PVC</option>
-                        </select>
-                      </td>
-
-                      {/* Material */}
-                      <td className="text-center">
-                        <select
-                          value={c.material}
-                          onChange={(e) => updateCableField(c.id, 'material', e.target.value)}
-                          className="bg-[var(--input-bg)] hover:bg-[var(--card-bg-subtle)] border border-[var(--border-color,#1f2937)] hover:border-orange-500/40 rounded-md px-1.5 py-1 text-[11px] text-[var(--foreground-color,#f8fafc)] font-medium cursor-pointer focus:outline-none focus:ring-1 focus:ring-orange-500 shadow-2xs"
-                          title="Copper or aluminum conductor"
-                        >
-                          <option value="copper">Cu</option>
-                          <option value="aluminum">Al</option>
-                        </select>
-                      </td>
-
-                      {/* Temp */}
-                      <td className="text-center">
-                        <select
-                          value={c.ambientTemp}
-                          onChange={(e) => updateCableField(c.id, 'ambientTemp', parseFloat(e.target.value) || 30)}
-                          className="bg-[var(--input-bg)] hover:bg-[var(--card-bg-subtle)] border border-[var(--border-color,#1f2937)] hover:border-orange-500/40 rounded-md px-1.5 py-1 text-[11px] text-[var(--foreground-color,#f8fafc)] font-medium cursor-pointer focus:outline-none focus:ring-1 focus:ring-orange-500 shadow-2xs"
-                        >
-                          {[10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60].map((temp) => (
-                            <option key={temp} value={temp}>{temp}°</option>
-                          ))}
-                        </select>
-                      </td>
-
-                      {/* Grouping */}
-                      <td className="text-center">
-                        <select
-                          value={c.groupingCount}
-                          onChange={(e) => updateCableField(c.id, 'groupingCount', parseInt(e.target.value) || 1)}
-                          className="bg-[var(--input-bg)] hover:bg-[var(--card-bg-subtle)] border border-[var(--border-color,#1f2937)] hover:border-orange-500/40 rounded-md px-1.5 py-1 text-[11px] text-[var(--foreground-color,#f8fafc)] font-medium cursor-pointer focus:outline-none focus:ring-1 focus:ring-orange-500 shadow-2xs"
-                        >
-                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 16, 20].map((num) => (
-                            <option key={num} value={num}>{num}x</option>
-                          ))}
-                        </select>
-                      </td>
-
-                      {/* Ampacity */}
-                      <td className="text-center font-mono">
-                        <TraceableCell
-                          getTrace={() => {
-                            const amp = calculateCableAmpacity(c.cableSize, c.isThreePhase, {
-                              material: c.material,
-                              insulation: c.insulation,
-                              ambientTemp: c.ambientTemp,
-                              groupingCount: c.groupingCount,
-                              installMethod: c.method,
-                              parallelRuns: c.parallelRuns || 1,
-                              code: codeOf(selectedProject?.calculationStandard || project?.calculationStandard),
-                            });
-                            const sysVolt = c.isThreePhase ? (project?.voltage || 400) : Math.round((project?.voltage || 400) / Math.sqrt(3));
-                            return buildCableAmpacityTrace({
-                              circuitName: `${c.building} - ${c.name}`,
-                              cableSizeMm2: c.cableSize,
-                              parallelRuns: c.parallelRuns || 1,
-                              material: c.material,
-                              insulation: c.insulation,
-                              installMethod: `Method ${c.method}`,
-                              ambientTempC: c.ambientTemp,
-                              groupingCount: c.groupingCount,
-                              tempFactor: amp.tempFactor ?? 1.0,
-                              groupFactor: amp.groupFactor ?? 1.0,
-                              nominalAmpacityPerRun: amp.singleNominalAmpacity,
-                              deratedAmpacityPerRun: amp.singleDeratedAmpacity,
-                              totalDeratedAmpacity: amp.deratedAmpacity,
-                              breakerSizeA: c.breakerSize,
-                              designCurrentA: c.current,
-                              calculationStandard: selectedProject?.calculationStandard || project?.calculationStandard,
-                              isThreePhase: c.isThreePhase,
-                              lengthM: c.length,
-                              voltageDropPercent: c.newVD ?? undefined,
-                              maxDropPercentLimit: project?.maxVoltageDropPower || 5.0,
-                              powerFactor: project?.powerFactor || 0.85,
-                              systemVoltageV: sysVolt,
-                            });
-                          }}
-                        >
-                          <div className="flex flex-col items-center justify-center">
-                            <span className={`font-bold text-xs ${c.isOverloaded || c.ampacity < c.current ? 'text-rose-700 dark:text-rose-400' : (c.breakerSize && c.ampacity < c.breakerSize) ? 'text-amber-800 dark:text-amber-300' : 'text-sky-700 dark:text-sky-400'}`}
-                              title={c.isOverloaded || c.ampacity < c.current ? `Overloaded! Installed Ampacity (${c.ampacity}A) < Current (${c.current.toFixed(1)}A)` : (c.breakerSize && c.ampacity < c.breakerSize) ? `Under-protected! Ampacity (${c.ampacity}A) < Breaker (${c.breakerSize}A)` : `Continuous derated ampacity across ${c.parallelRuns || 1} run(s)`}
-                            >
-                              {c.ampacity}A
-                            </span>
-                            {c.parallelRuns > 1 && (
-                              <span className="text-[10px] text-[var(--table-header-color,#64748b)] font-normal">
-                                ({c.parallelRuns}×{c.singleAmpacity}A)
-                              </span>
-                            )}
-                          </div>
-                        </TraceableCell>
-                      </td>
-
-                      {/* Length */}
-                      <td className="text-center">
-                        <CableLengthInput
-                          value={c.length}
-                          onCommit={(newLen) => updateCableField(c.id, 'length', newLen)}
-                          ariaLabel={t('cableSchedule.cableLength', 'Cable length (meters)')}
-                        />
-                      </td>
-
-                      {/* New Cable Proposal */}
-                      <td className={`text-center font-mono font-bold whitespace-nowrap text-xs ${c.changed || (c.breakerSize && c.ampacity < c.breakerSize) ? 'text-amber-800 dark:text-amber-300' : 'text-[var(--table-header-color,#64748b)]'}`}>
-                        {c.changed || (c.breakerSize && c.ampacity < c.breakerSize) ? formatCableSizeFor(c.newFormattedSize || c.newCableSize, selectedProject?.calculationStandard) : '—'}
-                      </td>
-
-                      {/* Voltage Drop */}
-                      <td className="text-center font-mono text-xs">
-                        {c.newVD !== null ? (
-                          <TraceableCell
-                            getTrace={() => {
-                              const sysVolt = c.isThreePhase ? (project?.voltage || 400) : Math.round((project?.voltage || 400) / Math.sqrt(3));
-                              const dropVolts = (((c.newVD || 0) / 100) * sysVolt);
-                              return buildVoltageDropTrace({
-                                circuitName: `${c.building} - ${c.name}`,
-                                currentA: c.current,
-                                lengthM: c.length,
-                                cableSizeMm2: c.newCableSize || c.cableSize,
-                                parallelRuns: c.newParallelRuns || c.parallelRuns || 1,
-                                conductorMaterial: c.material,
-                                insulation: c.insulation,
-                                powerFactor: project?.powerFactor || 0.85,
-                                systemVoltageV: sysVolt,
-                                isThreePhase: c.isThreePhase,
-                                dropVolts,
-                                dropPercent: c.newVD || 0,
-                                maxDropPercentLimit: project?.maxVoltageDropPower || 5.0,
-                                calculationStandard: selectedProject?.calculationStandard || project?.calculationStandard,
-                              });
-                            }}
-                          >
-                            <span className={`inline-block px-1.5 py-0.5 rounded font-semibold ${
-                              c.newVD > 5
-                                ? 'bg-rose-500/15 text-rose-800 dark:text-rose-400 border border-rose-500/30'
-                                : c.newVD > 3
-                                ? 'bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-500/30'
-                                : 'text-[var(--foreground-color,#f8fafc)]'
-                            }`}>
-                              {c.newVD.toFixed(2)}%
-                            </span>
-                          </TraceableCell>
-                        ) : (
-                          <span className="text-[var(--table-header-color,#64748b)]">—</span>
-                        )}
-                      </td>
-
-                      {/* Status */}
-                      <td className="text-center">
-                        <TraceableCell
-                          getTrace={() => {
-                            const sysVolt = c.isThreePhase ? (project?.voltage || 400) : Math.round((project?.voltage || 400) / Math.sqrt(3));
-                            const dropVolts = (((c.newVD || 0) / 100) * sysVolt);
-                            return buildVoltageDropTrace({
-                              circuitName: `${c.building} - ${c.name}`,
-                              currentA: c.current,
-                              lengthM: c.length,
-                              cableSizeMm2: c.newCableSize || c.cableSize,
-                              parallelRuns: c.newParallelRuns || c.parallelRuns || 1,
-                              conductorMaterial: c.material,
-                              insulation: c.insulation,
-                              powerFactor: project?.powerFactor || 0.85,
-                              systemVoltageV: sysVolt,
-                              isThreePhase: c.isThreePhase,
-                              dropVolts,
-                              dropPercent: c.newVD || 0,
-                              maxDropPercentLimit: c.vdLimit ?? project?.maxVoltageDropPower ?? 5.0,
-                              calculationStandard: selectedProject?.calculationStandard || project?.calculationStandard,
-                            });
-                          }}
-                        >
-                          {c.isOverloaded || c.ampacity < c.current ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-600/40 text-rose-800 dark:text-rose-300 font-bold text-[11px] shadow-2xs" title={`Ampacity ${c.ampacity}A < Current ${c.current.toFixed(1)}A`}>
-                              <AlertTriangle size={12} /> {t('cableSchedule.overload', 'OVERLOAD')}
-                            </span>
-                          ) : (c.breakerSize && c.ampacity < c.breakerSize) ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-600/40 text-amber-900 dark:text-amber-300 font-bold text-[11px] shadow-2xs" title={`Under-protected: Ampacity ${c.ampacity}A < Breaker ${c.breakerSize}A (IEC 60364-4-43 §433.1)`}>
-                              <AlertTriangle size={12} /> {t('cableSchedule.upsize', 'UP')}
-                            </span>
-                          ) : c.vdFail ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-600/40 text-rose-800 dark:text-rose-300 font-bold text-[11px] shadow-2xs" title={`Installed cable ΔV ${(c.installedVd ?? 0).toFixed(2)}% exceeds the ${c.vdLimit}% ${c.isLighting ? 'lighting' : 'power'} limit (IEC 60364-5-52 §525)`}>
-                              <AlertTriangle size={12} /> VD {t('cableSchedule.upsize', 'FAIL')}
-                            </span>
-                          ) : c.changed ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-600/40 text-amber-900 dark:text-amber-300 font-bold text-[11px] shadow-2xs">
-                              <AlertTriangle size={12} /> {t('cableSchedule.upsize', 'UP')}
-                            </span>
-                          ) : c.newVD !== null ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-600/50 text-emerald-800 dark:text-emerald-300 font-bold text-[11px] shadow-2xs">
-                              <Check size={12} /> {t('cableSchedule.ok', 'OK')}
-                            </span>
-                          ) : (
-                            <span className="text-[var(--table-header-color,#64748b)]">—</span>
-                          )}
-                        </TraceableCell>
-                      </td>
-                    </tr>
+                    <CableScheduleRow
+                      key={c.id}
+                      c={c}
+                      project={project}
+                      selectedBuilding={selectedBuilding}
+                      calculationStandard={selectedProject?.calculationStandard}
+                      onUpdateField={updateCableField}
+                      t={t}
+                    />
                   ))}
                 </tbody>
               </table>

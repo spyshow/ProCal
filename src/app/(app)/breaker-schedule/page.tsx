@@ -3,6 +3,12 @@
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useProject } from '@/context/ProjectContext';
+import { fetchEquipmentCatalog } from '@/hooks/useEquipmentCatalog';
+import {
+  fetchBreakerSettings,
+  fetchBreakerFamilies,
+  invalidateBreakerSettingsCache,
+} from '@/hooks/useBreakerData';
 import { useTranslation } from '@/i18n';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import {
@@ -145,34 +151,22 @@ export default function BreakerSchedulePage() {
 
   const loadEquipment = useCallback(async () => {
     try {
-      const res = await fetch(`/api/equipment?category=ACB,MCCB,MCB`);
-      if (res.ok) {
-        const data = await res.json();
-        setEquipment(data);
-      }
+      const data = await fetchEquipmentCatalog('category=ACB,MCCB,MCB');
+      setEquipment(data);
     } catch (err) { console.error(err); }
   }, []);
 
   const loadFamilies = useCallback(async () => {
     try {
-      const res = await fetch('/api/breaker-families');
-      if (res.ok) {
-        const data = await res.json();
-        setFamilies(data);
-      }
+      const data = await fetchBreakerFamilies();
+      setFamilies(data as BreakerFamilyOption[]);
     } catch (err) { console.error(err); }
   }, []);
 
-  const loadBreakerSettings = useCallback(async () => {
+  const loadBreakerSettings = useCallback(async (force = false) => {
     try {
-      const res = await fetch(`/api/breaker-settings?t=${Date.now()}`, {
-        cache: 'no-store',
-        headers: { 'Cache-Control': 'no-cache' },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setBreakerSettings(data);
-      }
+      const data = await fetchBreakerSettings(force);
+      setBreakerSettings(data as BreakerSettingItem[]);
     } catch (err) { console.error(err); }
   }, []);
 
@@ -743,6 +737,8 @@ export default function BreakerSchedulePage() {
             }),
           });
         }
+        invalidateBreakerSettingsCache();
+        await loadBreakerSettings(true);
       } else if (sug.type === 'DIRECT_MDB_FEED') {
         let floorDesignId = selectedFeederForModal.floorDesignId;
         if (!floorDesignId && bldg) {
@@ -802,6 +798,8 @@ export default function BreakerSchedulePage() {
                 ii: resolved.frameSize * 10,
               }),
             });
+            invalidateBreakerSettingsCache();
+            await loadBreakerSettings(true);
           }
         } else if (selectedFeederForModal.buildingLoadId) {
           await fetch(`/api/building-loads/${selectedFeederForModal.buildingLoadId}`, {
@@ -897,7 +895,8 @@ export default function BreakerSchedulePage() {
           }
         }
 
-        await loadBreakerSettings();
+        invalidateBreakerSettingsCache();
+        await loadBreakerSettings(true);
       }
 
       // Re-fetch project to update database state and re-compute feeders.

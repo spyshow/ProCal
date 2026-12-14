@@ -35,7 +35,11 @@ export async function GET(request: Request) {
       ],
     });
 
-    return NextResponse.json(families);
+    return NextResponse.json(families, {
+      headers: {
+        "Cache-Control": "private, max-age=300, stale-while-revalidate=600",
+      },
+    });
   } catch (error) {
     console.error("GET Breaker Families Error:", error);
     return NextResponse.json(

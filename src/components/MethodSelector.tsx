@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useMemo, memo } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, X, Search, Check, Layers } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -253,7 +253,7 @@ const CATEGORY_TABS: { key: MethodCategory | 'all'; label: string }[] = [
   { key: 'void', label: 'Building Voids' },
 ];
 
-export default function MethodSelector({ value, onChange, compact, standard }: MethodSelectorProps) {
+export default memo(function MethodSelector({ value, onChange, compact, standard }: MethodSelectorProps) {
   const isNema = standard === 'NEMA';
   const methodsCatalog = useMemo(() => isNema ? NEC_INSTALLATION_METHODS : INSTALLATION_METHODS, [isNema]);
 
@@ -291,6 +291,7 @@ export default function MethodSelector({ value, onChange, compact, standard }: M
   }, [value, isNema]);
 
   const filteredMethods = useMemo(() => {
+    if (!isOpen) return [];
     return methodsCatalog.filter((m) => {
       if (selectedCategory !== 'all' && m.category !== selectedCategory) {
         return false;
@@ -306,7 +307,7 @@ export default function MethodSelector({ value, onChange, compact, standard }: M
         m.refMethod.toLowerCase().includes(q)
       );
     });
-  }, [methodsCatalog, selectedCategory, searchQuery]);
+  }, [isOpen, methodsCatalog, selectedCategory, searchQuery]);
 
   const updatePosition = () => {
     if (buttonRef.current) {
@@ -574,4 +575,4 @@ export default function MethodSelector({ value, onChange, compact, standard }: M
       )}
     </>
   );
-}
+});

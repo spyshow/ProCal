@@ -17,10 +17,12 @@ import { PageSkeleton } from '@/components/ui/skeleton';
 import { calculateThreePhaseCurrent, sizeTransformer } from '@/lib/calculations/loads';
 import { CABLE_CATALOG } from '@/lib/calculations/cablesData';
 import { computeFeeders, createFindBreaker, type EquipmentItem, type DefaultFamilies } from '@/lib/calculations/feeders';
+import { useEquipmentCatalog } from '@/hooks/useEquipmentCatalog';
 import { formatCableSizeFor, calculateCableAmpacity } from '@/lib/calculations/cables';
 import { codeOf } from '@/lib/calculations/codes';
 import { calculateShortCircuitCurrent, getTypicalImpedance } from '@/lib/calculations/shortCircuit';
 import type { Project, PanelFeeder } from '@/types';
+import { hydrateProjectRelations } from '@/lib/project-relations';
 import WorkflowStepper from '@/components/layout/WorkflowStepper';
 import { AccessRestricted } from '@/components/AccessRestricted';
 import { ReadOnlyBanner } from '@/components/ReadOnlyBanner';
@@ -145,10 +147,9 @@ export default function PanelDesignerPage() {
   const [selectedBuilding, setSelectedBuilding] = useState<string | null>(null);
   const [panelType, setPanelType] = useState<'MDB' | 'SMDB'>('MDB');
   const [selectedFloor, setSelectedFloor] = useState<number | null>(null);
-  const [equipment, setEquipment] = useState<EquipmentItem[]>([]);
   // Catalog arrives async; until it resolves, createFindBreaker([]) would label
   // every feeder GENERIC_SPEC. Gate the panel so that flash never renders.
-  const [catalogLoaded, setCatalogLoaded] = useState(false);
+  const { equipment, catalogLoaded } = useEquipmentCatalog('category=ACB,MCCB,MCB');
 
   useEffect(() => {
     if (selectedProject && selectedProject.id === selectedProjectId) {
@@ -173,8 +174,8 @@ export default function PanelDesignerPage() {
     try {
       const res = await fetch(`/api/projects/${selectedProjectId}`, { signal });
       if (res.ok && !signal?.aborted) {
-        const data = await res.json();
-        if (!signal?.aborted) {
+        const data = hydrateProjectRelations(await res.json());
+        if (!signal?.aborted && data) {
           setProject(data);
           if (!selectedBuilding && data.buildings.length > 0) setSelectedBuilding(data.buildings[0].id);
         }
@@ -188,20 +189,6 @@ export default function PanelDesignerPage() {
     }
   }, [selectedProjectId, selectedProject, selectedBuilding]);
 
-  const loadEquipment = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const res = await fetch(`/api/equipment?category=ACB,MCCB,MCB`, { signal });
-      if (res.ok && !signal?.aborted) {
-        const data = await res.json();
-        if (!signal?.aborted) setEquipment(data);
-      }
-    } catch (err) {
-      if ((err as Error)?.name !== 'AbortError' && !(err instanceof TypeError)) {
-        console.error(err);
-      }
-    }
-  }, []);
-
   useEffect(() => {
     if (!selectedProject || selectedProject.id !== selectedProjectId) {
       const controller = new AbortController();
@@ -209,15 +196,6 @@ export default function PanelDesignerPage() {
       return () => controller.abort();
     }
   }, [loadProject, selectedProject, selectedProjectId]);
-  useEffect(() => {
-    const controller = new AbortController();
-    loadEquipment(controller.signal).finally(() => {
-      if (!controller.signal.aborted) setCatalogLoaded(true);
-    });
-    return () => {
-      controller.abort();
-    };
-  }, [loadEquipment]);
 
   const defaultFamilies: DefaultFamilies = useMemo(
     () => ({

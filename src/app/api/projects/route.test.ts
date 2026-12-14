@@ -349,6 +349,49 @@ describe("GET /api/projects - Pagination & Filtering", () => {
     expect(data.projects[0].buildings[0].apartmentsPerFloor).toBe(4);
     expect(data.projects[0].loadLibraryItems).toHaveLength(2);
   });
+
+  it("supports ?summary=true with a minimal select (no buildings, no loadLibraryItems, no extra count query)", async () => {
+    mocks.projectFindMany.mockResolvedValueOnce([
+      {
+        id: "p-sum-1",
+        name: "Summary Tower",
+        client: "Acme Real Estate",
+        isTrial: false,
+        userId: "u1",
+        updatedAt: new Date("2026-12-01T00:00:00Z"),
+        members: [],
+      },
+    ]);
+
+    const res = await get("http://localhost/api/projects?summary=true");
+    expect(res.status).toBe(200);
+    const data = await res.json();
+
+    expect(mocks.projectCount).not.toHaveBeenCalled();
+    const findManyCall = mocks.projectFindMany.mock.calls[0][0];
+    expect(findManyCall.select.buildings).toBeUndefined();
+    expect(findManyCall.select.loadLibraryItems).toBeUndefined();
+    expect(findManyCall.select).toMatchObject({
+      id: true,
+      name: true,
+      client: true,
+      isTrial: true,
+      userId: true,
+      updatedAt: true,
+    });
+    expect(findManyCall.take).toBeUndefined();
+    expect(findManyCall.skip).toBeUndefined();
+
+    expect(data.total).toBe(1);
+    expect(data.projects[0]).toMatchObject({
+      id: "p-sum-1",
+      name: "Summary Tower",
+      client: "Acme Real Estate",
+      clientName: "Acme Real Estate",
+      isTrial: false,
+      isOwner: true,
+    });
+  });
 });
 
 

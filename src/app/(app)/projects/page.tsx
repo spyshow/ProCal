@@ -42,7 +42,7 @@ const DEFAULT_PROJECT_FORM = {
 
 export default function ProjectsPage() {
   const router = useRouter();
-  const { selectProject } = useProject();
+  const { selectProject, refreshProjects } = useProject();
   const { user, refreshUser } = useUser();
   const { t, isRtl } = useTranslation();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -132,6 +132,7 @@ export default function ProjectsPage() {
         setShowNew(false);
         setForm(DEFAULT_PROJECT_FORM);
         loadProjects();
+        refreshProjects?.();
       } else if (res.status === 402) {
         // CQ-A self-heal: credit gate tripped server-side (the proactive gate
         // race window). Refresh the shared user so the gate reflects server
@@ -160,6 +161,7 @@ export default function ProjectsPage() {
     if (!confirm('Delete this project and all its data?')) return;
     await fetch(`/api/projects/${id}`, { method: 'DELETE' });
     loadProjects();
+    refreshProjects?.();
   };
 
   const handleSelect = (id: string) => {

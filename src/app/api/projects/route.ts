@@ -28,6 +28,7 @@ export async function GET(request?: Request) {
     const offset = offsetParamRaw !== null ? Math.max(0, parseInt(offsetParamRaw, 10) || 0) : (page - 1) * limit;
 
     const isAll = searchParams.get("all") === "true" || searchParams.get("all") === "1";
+    const isSummary = searchParams.get("summary") === "true" || searchParams.get("summary") === "1";
     const search = searchParams.get("search")?.trim() || "";
     const format = searchParams.get("format");
 
@@ -56,6 +57,51 @@ export async function GET(request?: Request) {
         }
       : userAccessCondition;
 
+    if (isSummary) {
+      const summaryRows = await db.project.findMany({
+        where,
+        select: {
+          id: true,
+          name: true,
+          client: true,
+          isTrial: true,
+          userId: true,
+          updatedAt: true,
+          members: {
+            where: { userId: user.id },
+            select: { role: true, permissions: true },
+          },
+        },
+        orderBy: { updatedAt: "desc" },
+      });
+      const summaryProjects = summaryRows.map((p) => {
+        const isOwner = p.userId === user.id;
+        const memberEntry = p.members?.[0];
+        const role = isOwner ? "PROJECT_MANAGER" : memberEntry?.role || (user.role === "ADMIN" ? "PROJECT_MANAGER" : "ENGINEER");
+        return {
+          id: p.id,
+          name: p.name,
+          client: p.client,
+          clientName: p.client || "",
+          isTrial: p.isTrial,
+          updatedAt: p.updatedAt,
+          currentMemberRole: role,
+          isOwner,
+        };
+      });
+      if (format === "flat") {
+        return NextResponse.json(summaryProjects);
+      }
+      return NextResponse.json({
+        projects: summaryProjects,
+        total: summaryProjects.length,
+        totalCount: summaryProjects.length,
+        page: 1,
+        limit: summaryProjects.length,
+        totalPages: summaryProjects.length > 0 ? 1 : 0,
+        hasMore: false,
+      });
+    }
     const [projects, totalCount] = await Promise.all([
       db.project.findMany({
         where,

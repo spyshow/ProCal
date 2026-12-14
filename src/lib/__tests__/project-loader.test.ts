@@ -4,6 +4,7 @@ const { mockDb, mockGetEffectiveCountrySettings } = vi.hoisted(() => ({
   mockDb: {
     project: {
       findUnique: vi.fn(),
+      findMany: vi.fn(),
     },
   },
   mockGetEffectiveCountrySettings: vi.fn(),
@@ -17,7 +18,7 @@ vi.mock("@/lib/country-overrides", () => ({
   getEffectiveCountrySettings: mockGetEffectiveCountrySettings,
 }));
 
-import { getInitialProjectForUser } from "../project-loader";
+import { getInitialProjectForUser, getProjectSummariesForUser } from "../project-loader";
 
 describe("getInitialProjectForUser", () => {
   beforeEach(() => {
@@ -132,5 +133,78 @@ describe("getInitialProjectForUser", () => {
         }),
       })
     );
+  });
+});
+
+describe("getProjectSummariesForUser", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDb.project.findMany.mockResolvedValue([]);
+  });
+
+  it("returns empty array without querying DB when user is null", async () => {
+    const res = await getProjectSummariesForUser(null);
+    expect(res).toEqual([]);
+    expect(mockDb.project.findMany).not.toHaveBeenCalled();
+  });
+
+  it("queries minimal project summary fields ordered by updatedAt desc and maps clientName/isOwner", async () => {
+    mockDb.project.findMany.mockResolvedValueOnce([
+      {
+        id: "p-1",
+        name: "Tower One",
+        client: "Client Corp",
+        isTrial: false,
+        userId: "u-1",
+        updatedAt: new Date("2026-12-01T00:00:00Z"),
+      },
+      {
+        id: "p-2",
+        name: "Shared Mall",
+        client: "",
+        isTrial: true,
+        userId: "other-user",
+        updatedAt: new Date("2026-11-28T00:00:00Z"),
+      },
+    ]);
+
+    const res = await getProjectSummariesForUser({ id: "u-1", role: "USER" });
+
+    expect(mockDb.project.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          OR: [
+            { userId: "u-1" },
+            { members: { some: { userId: "u-1" } } },
+          ],
+        },
+        select: {
+          id: true,
+          name: true,
+          client: true,
+          isTrial: true,
+          userId: true,
+        },
+        orderBy: { updatedAt: "desc" },
+      })
+    );
+    expect(res).toEqual([
+      {
+        id: "p-1",
+        name: "Tower One",
+        client: "Client Corp",
+        clientName: "Client Corp",
+        isTrial: false,
+        isOwner: true,
+      },
+      {
+        id: "p-2",
+        name: "Shared Mall",
+        client: "",
+        clientName: "",
+        isTrial: true,
+        isOwner: false,
+      },
+    ]);
   });
 });

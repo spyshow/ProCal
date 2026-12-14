@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { resetEquipmentCatalogCache } from '@/hooks/useEquipmentCatalog';
+import { resetBreakerDataCaches } from '@/hooks/useBreakerData';
 
 const mockMutateProject = vi.fn();
 const mockRefreshProject = vi.fn();
@@ -47,6 +49,8 @@ vi.stubGlobal('fetch', fetchMock);
 describe('BreakerSchedulePage - Default Breaker Families Persistence', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetEquipmentCatalogCache();
+    resetBreakerDataCaches();
     mockProject = {
       id: 'proj-1',
       name: 'Test Project',

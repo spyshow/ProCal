@@ -2,7 +2,58 @@ import { db } from "@/lib/db";
 import { getEffectiveCountrySettings } from "@/lib/country-overrides";
 import { getCountryDefaults } from "@/lib/country-defaults";
 import { parseMemberPermissions } from "@/lib/project-permissions";
-import type { Project } from "@/types";
+import type { Project, ProjectSummaryItem } from "@/types";
+
+export type { ProjectSummaryItem };
+
+export async function getProjectSummariesForUser(
+  user: { id: string; role: string } | null
+): Promise<ProjectSummaryItem[]> {
+  if (!user) {
+    return [];
+  }
+
+  try {
+    const where =
+      user.role === "ADMIN"
+        ? {
+            OR: [
+              { userId: user.id },
+              { members: { some: { userId: user.id } } },
+            ],
+          }
+        : {
+            OR: [
+              { userId: user.id },
+              { members: { some: { userId: user.id } } },
+            ],
+          };
+
+    const rows = await db.project.findMany({
+      where,
+      select: {
+        id: true,
+        name: true,
+        client: true,
+        isTrial: true,
+        userId: true,
+      },
+      orderBy: { updatedAt: "desc" },
+    });
+
+    return rows.map((p) => ({
+      id: p.id,
+      name: p.name,
+      client: p.client,
+      clientName: p.client || "",
+      isTrial: p.isTrial,
+      isOwner: p.userId === user.id,
+    }));
+  } catch (err) {
+    console.warn("getProjectSummariesForUser failed:", err);
+    return [];
+  }
+}
 
 export async function getInitialProjectForUser(
   user: { id: string; role: string } | null,

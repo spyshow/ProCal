@@ -9,6 +9,8 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   ChevronRight,
+  PanelRightClose,
+  PanelRightOpen,
 } from 'lucide-react';
 import type { ComponentProperty } from './sld-types';
 
@@ -19,6 +21,8 @@ export interface SldInspectorPanelProps {
   selectedComponent: ComponentProperty | null;
   activeStatus: 'Closed' | 'Open' | 'Tripped';
   updateStatus: (id: string, status: 'Closed' | 'Open' | 'Tripped') => void;
+  isCollapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
 export function SldInspectorPanel({
@@ -28,11 +32,36 @@ export function SldInspectorPanel({
   selectedComponent,
   activeStatus,
   updateStatus,
+  isCollapsed = false,
+  onToggleCollapse,
 }: SldInspectorPanelProps) {
   const { t } = useTranslation();
 
+  if (isCollapsed) {
+    return (
+      <aside
+        data-testid="sld-inspector"
+        data-inspector-collapsed="true"
+        className="w-11 border-l border-[var(--border-color)] bg-[var(--card-bg-subtle)] flex flex-col items-center py-3 gap-3 shrink-0 print:hidden"
+      >
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          className="p-2 rounded-lg bg-[var(--card-bg)] border border-[var(--border-color)] text-orange-400 hover:text-[var(--foreground-color)] hover:border-orange-500/50 transition-colors shadow-xs cursor-pointer"
+          title="Expand Inspector Panel"
+        >
+          <PanelRightOpen size={16} />
+        </button>
+      </aside>
+    );
+  }
+
   return (
-    <aside className="w-80 border-l border-[var(--border-color)] bg-[var(--card-bg-subtle)] flex flex-col shrink-0 print:hidden">
+    <aside
+      data-testid="sld-inspector"
+      data-inspector-collapsed="false"
+      className="w-72 xl:w-80 border-l border-[var(--border-color)] bg-[var(--card-bg-subtle)] flex flex-col shrink-0 print:hidden"
+    >
       <div className="p-3 border-b border-[var(--border-color)] flex items-center justify-between">
         <div className="flex items-center gap-2 text-xs font-semibold text-[var(--foreground-color)]">
           {activeMode === 'analyze' && <Activity size={14} className="text-orange-400" />}
@@ -44,13 +73,26 @@ export function SldInspectorPanel({
             {activeMode === 'library' && t('sld.symbolLibrary', 'Symbol Library')}
           </span>
         </div>
-        <button
-          onClick={() => setShowDsl(!showDsl)}
-          className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--foreground-color)] hover:bg-[var(--card-bg)] cursor-pointer"
-          title="View DSL Code"
-        >
-          <FileCode size={14} />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setShowDsl(!showDsl)}
+            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--foreground-color)] hover:bg-[var(--card-bg)] cursor-pointer"
+            title="View DSL Code"
+          >
+            <FileCode size={14} />
+          </button>
+          {onToggleCollapse && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--foreground-color)] hover:bg-[var(--card-bg)] cursor-pointer"
+              title="Collapse Inspector Panel"
+            >
+              <PanelRightClose size={14} />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* MODE 1: ANALYZE DRAWER */}

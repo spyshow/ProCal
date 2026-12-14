@@ -5,6 +5,8 @@ import { X, FileDiff, Loader2, ArrowRight, PlusCircle, MinusCircle, PencilLine }
 import type { ProjectRevision } from '@/types';
 import type { SnapshotProject } from '@/lib/revisions';
 import { diffProjectSnapshots, summarizeChanges, computeRevisionScheduleDelta, type RevisionDiffChange } from '@/lib/revisions-diff';
+import { hydrateProjectRelations } from '@/lib/project-relations';
+import type { Project } from '@/types';
 
 export interface RevisionDiffModalProps {
   projectId: string;
@@ -73,7 +75,10 @@ export default function RevisionDiffModal({
     fetch(`/api/projects/${projectId}?t=${Date.now()}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (!cancelled) setLiveSnapshot(data as SnapshotProject | null);
+        if (!cancelled) {
+          const hydrated = data ? hydrateProjectRelations(data as Project) : null;
+          setLiveSnapshot(hydrated as unknown as SnapshotProject | null);
+        }
       })
       .catch(() => {})
       .finally(() => {

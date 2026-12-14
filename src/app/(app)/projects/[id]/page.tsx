@@ -33,6 +33,7 @@ import { ProjectTeamTab } from '@/components/settings/ProjectTeamTab';
 import { QAReviewTab } from '@/components/settings/QAReviewTab';
 import { ActivityLogTab } from '@/components/settings/ActivityLogTab';
 import { ProjectSettingsTab } from '@/components/settings/ProjectSettingsTab';
+import { hydrateProjectRelations } from '@/lib/project-relations';
 
 
 export default function ProjectDetailPage() {
@@ -131,8 +132,8 @@ export default function ProjectDetailPage() {
     try {
       const res = await fetch(`/api/projects/${projectId}`);
       if (res.ok) {
-        const data = await res.json();
-        setProject(data);
+        const data = hydrateProjectRelations(await res.json());
+        setProject(data as any);
         if (!selectedProjectId) {
           selectProject(projectId);
         }

@@ -21,47 +21,38 @@ export async function GET(
     const auth = await verifyProjectAccess(id);
     if (auth instanceof NextResponse) return auth;
 
-    const project = await db.project.findUnique({
-      where: { id },
-      include: {
-        buildings: {
-          include: {
-            floorDesigns: {
-              include: {
-                items: {
-                  include: {
-                    apartmentTemplate: {
-                      include: { rooms: true },
-                    },
-                    loadLibraryItem: true,
-                  },
+    const [project, effectiveSettings] = await Promise.all([
+      db.project.findUnique({
+        where: { id },
+        include: {
+          buildings: {
+            include: {
+              floorDesigns: {
+                include: {
+                  items: true,
                 },
               },
+              buildingLoads: true,
             },
-            buildingLoads: {
-              include: {
-                loadLibraryItem: true,
-              },
+          },
+          apartmentTemplates: {
+            include: { rooms: true },
+          },
+          loadLibraryItems: true,
+          members: {
+            include: {
+              user: { select: { id: true, name: true, email: true, username: true } },
             },
           },
         },
-        apartmentTemplates: {
-          include: { rooms: true },
-        },
-        loadLibraryItems: true,
-        members: {
-          include: {
-            user: { select: { id: true, name: true, email: true, username: true } },
-          },
-        },
-      },
-    });
+      }),
+      getEffectiveCountrySettings(),
+    ]);
 
     if (!project) {
       return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
 
-    const effectiveSettings = await getEffectiveCountrySettings();
     const countryDefaults = effectiveSettings[project.country] || getCountryDefaults(project.country);
 
     return NextResponse.json({

@@ -260,4 +260,122 @@ describe("ProjectContext SSR hydration & cookie sync", () => {
     expect(screen.getByTestId("bl2-lib").textContent).toBe("Inline Chiller");
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("exposes initialProjects immediately and refreshes via GET /api/projects?summary=true", async () => {
+    const initial = makeProject("proj-1", "Hydrated Tower");
+    const summaries = [
+      { id: "proj-1", name: "Hydrated Tower", client: "C1", clientName: "C1", isTrial: false, isOwner: true },
+      { id: "proj-2", name: "Project Two", client: "C2", clientName: "C2", isTrial: false, isOwner: true },
+    ];
+
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === "/api/projects?summary=true") {
+        return {
+          ok: true,
+          json: async () => ({
+            projects: [
+              ...summaries,
+              { id: "proj-3", name: "Project Three", client: "C3", clientName: "C3", isTrial: false, isOwner: true },
+            ],
+          }),
+        };
+      }
+      return { ok: true, json: async () => makeProject("proj-2", "Project Two") };
+    });
+
+    function SummaryProbe() {
+      const { projects, projectsLoading, refreshProjects } = useProject();
+      return (
+        <div>
+          <span data-testid="summaries-count">{projects.length}</span>
+          <span data-testid="summaries-loading">{String(projectsLoading)}</span>
+          <span data-testid="summaries-names">{projects.map((p) => p.name).join(",")}</span>
+          <button type="button" onClick={() => void refreshProjects()}>
+            Refresh Summaries
+          </button>
+        </div>
+      );
+    }
+
+    render(
+      <ProjectProvider initialProject={initial} initialProjects={summaries}>
+        <SummaryProbe />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByTestId("summaries-count").textContent).toBe("2");
+    expect(screen.getByTestId("summaries-loading").textContent).toBe("false");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("Refresh Summaries"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("summaries-count").textContent).toBe("3");
+    });
+    expect(fetchMock).toHaveBeenCalledWith("/api/projects?summary=true");
+  });
+
+  it("caches fetched projects in memory across switches, supports prefetchProject, mutateProject cache sync, and force refreshProject", async () => {
+    const initial = makeProject("proj-1", "Tower One");
+    const proj2 = makeProject("proj-2", "Tower Two");
+    const proj3 = makeProject("proj-3", "Tower Three");
+
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === "/api/projects/proj-2") return { ok: true, json: async () => proj2 };
+      if (url === "/api/projects/proj-3") return { ok: true, json: async () => proj3 };
+      if (url === "/api/projects/proj-1") return { ok: true, json: async () => ({ ...initial, name: "Tower One Reloaded" }) };
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+
+    function CacheProbe() {
+      const { selectedProjectId, selectedProject, selectProject, refreshProject, mutateProject, prefetchProject } = useProject();
+      return (
+        <div>
+          <span data-testid="c-id">{selectedProjectId ?? "none"}</span>
+          <span data-testid="c-name">{selectedProject?.name ?? "none"}</span>
+          <button type="button" onClick={() => selectProject("proj-1")}>Go 1</button>
+          <button type="button" onClick={() => selectProject("proj-2")}>Go 2</button>
+          <button type="button" onClick={() => selectProject("proj-3")}>Go 3</button>
+          <button type="button" onClick={() => void prefetchProject("proj-3")}>Prefetch 3</button>
+          <button type="button" onClick={() => mutateProject((p) => (p ? { ...p, name: "Tower One Mutated" } : null))}>Mutate 1</button>
+          <button type="button" onClick={() => void refreshProject()}>Force Refresh</button>
+        </div>
+      );
+    }
+
+    render(
+      <ProjectProvider initialProject={initial}>
+        <CacheProbe />
+      </ProjectProvider>
+    );
+
+    // Mutate proj-1 in cache, switch to proj-2 (1st fetch), then switch back to proj-1 (cache hit, 0 fetches)
+    fireEvent.click(screen.getByText("Mutate 1"));
+    expect(screen.getByTestId("c-name").textContent).toBe("Tower One Mutated");
+
+    fireEvent.click(screen.getByText("Go 2"));
+    await waitFor(() => expect(screen.getByTestId("c-name").textContent).toBe("Tower Two"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByText("Go 1"));
+    await waitFor(() => expect(screen.getByTestId("c-name").textContent).toBe("Tower One Mutated"));
+    // Still only 1 fetch (proj-1 came from cache with mutated name)
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Prefetch proj-3 silently without switching active project
+    fireEvent.click(screen.getByText("Prefetch 3"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/projects/proj-3"));
+    expect(screen.getByTestId("c-id").textContent).toBe("proj-1");
+
+    // Switching to prefetched proj-3 serves instantly with 0 new fetches
+    fireEvent.click(screen.getByText("Go 3"));
+    expect(screen.getByTestId("c-name").textContent).toBe("Tower Three");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Force refresh on proj-1 bypasses cache
+    fireEvent.click(screen.getByText("Go 1"));
+    fireEvent.click(screen.getByText("Force Refresh"));
+    await waitFor(() => expect(screen.getByTestId("c-name").textContent).toBe("Tower One Reloaded"));
+    expect(fetchMock).toHaveBeenCalledWith("/api/projects/proj-1");
+  });
 });
